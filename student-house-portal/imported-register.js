@@ -51,7 +51,7 @@ const rentLabels={paid:'Nájom zaplatený',due:'Nájom treba zaplatiť',covered:
 const feeFields={deposit:'deposit_eur',administration_fee:'administration_fee_eur',refrigerator_fee:'refrigerator_fee_eur',verification_fee:'verification_fee_eur'};
 const fees=new Map([['depozit','deposit'],['admin. poplatok','administration_fee'],['poplatok chladnička','refrigerator_fee'],['overovací poplatok','verification_fee']]);
 const addendumColumns=['Dodatok č.','Dodatok od','Dodatok do','Nájomné podľa dodatku'];
-const extraColumns=['Číslo zmluvy','Dátum narodenia','Trvalé bydlisko','Číslo OP alebo pasu','Kontakt rodiča','Vysoká škola','IBAN študenta','Dĺžka pobytu (mesiace)','Pôvodný koniec zmluvy','Aktuálny koniec pobytu','Skutočný príchod','Dodatočná chladnička','Stav registrácie','Stav dotazníka','Dátum odoslania dotazníka','Stav dokumentov','Aktivácia profilu','Preferovaný typ izby','Interné poznámky recepcie','Predpísané v období (€)','Priradené úhrady v období (€)','Zostáva uhradiť v období (€)','Nedoplatok po splatnosti (€)','Nepriradené prijaté platby (€)','Splatnosti a úhrady v období','Stav kalendára'];
+const extraColumns=['Číslo zmluvy','Dátum narodenia','Trvalé bydlisko','Číslo OP alebo pasu','Kontakt rodiča','Vysoká škola','IBAN študenta','Dĺžka pobytu (mesiace)','Skutočný príchod','Dodatočná chladnička','Stav registrácie','Stav dotazníka','Dátum odoslania dotazníka','Stav dokumentov','Aktivácia profilu','Preferovaný typ izby','Interné poznámky recepcie','Predpísané v období (€)','Priradené úhrady v období (€)','Zostáva uhradiť v období (€)','Nedoplatok po splatnosti (€)','Nepriradené prijaté platby (€)','Splatnosti a úhrady v období','Stav kalendára'];
 const words={
  sk:['Excel evidencia ubytovania','Späť do administrácie','','Hľadať podľa mena, priezviska alebo izby','Stiahnuť Excel','Upraviť bunku','Hodnota','Poznámka','Uložiť','Zrušiť','Uloženie zlyhalo.','Riadkov','Importovaná evidencia'],
  en:['Accommodation register','Back to administration','','Search by first name, surname or room','Download Excel','Edit cell','Value','Note','Save','Cancel','Could not save.','Rows','Imported register'],
@@ -80,7 +80,7 @@ async function loadImport(db,tenant){
 function importHeaders(sheet){
  const header=sheet.payload.rows[0]?.[1]||[];
  const width=Math.max(...sheet.payload.rows.map(([,values])=>values.length));
- return [...Array.from({length:width},(_,i)=>header[i]),...[...fees.keys(),...extraColumns,...addendumColumns].filter(label=>!header.some(v=>normalized(v)===normalized(label)))];
+ return [...Array.from({length:width},(_,i)=>header[i]),...[...fees.keys(),...extraColumns,...addendumColumns,'Pôvodný koniec zmluvy','Aktuálny koniec pobytu'].filter(label=>!header.some(v=>normalized(v)===normalized(label)))];
 }
 
 function addendumBinding(db,tenant,sha,sheet,row,edits,sheets){
@@ -244,7 +244,7 @@ export async function renderImportedExcel({root,db,tenant,lang,isCurrent,onBack,
  for(const sheet of sheets){
   const header=sheet.payload.rows[0]?.[1]||[];
   if(!header.some(monthFor)||!header.some(h=>normalized(h)==='izba'))continue;
-  extraHeaders.set(sheet.sheet_order,[...fees.keys(),...extraColumns,...addendumColumns].filter(h=>!header.some(v=>normalized(h)===normalized(v))));
+  extraHeaders.set(sheet.sheet_order,[...fees.keys(),...extraColumns,...addendumColumns,'Pôvodný koniec zmluvy','Aktuálny koniec pobytu'].filter(h=>!header.some(v=>normalized(h)===normalized(v))));
  }
  let syncError=false, missingCalendars=0;
  try{
