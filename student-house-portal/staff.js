@@ -274,7 +274,7 @@ export async function renderStaffScreen(ctx) {
    const corrected=submitted>Date.parse(String(review?.requested_at||''));
    const state=questionnaireState(enquiry,review);questionnaireStatus.set(person.id,state==='internal'?'approved':state);
   }
-  select.value='pending';
+  select.value='all';
  }
  // Photos remain in the private tenant bucket. Only staff may request short-lived
  // signed URLs; no image bytes or permanent storage URLs are stored in the list.
