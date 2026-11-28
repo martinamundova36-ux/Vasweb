@@ -1,0 +1,27 @@
+name: Student House complete Excel register
+on:
+  push:
+    paths:
+      - 'student-house-portal/**'
+      - 'tests/register-completeness.test.mjs'
+      - '.github/workflows/student-house-register-completeness.yml'
+  pull_request:
+    paths:
+      - 'student-house-portal/**'
+      - 'tests/register-completeness.test.mjs'
+      - '.github/workflows/student-house-register-completeness.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  register-completeness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --prefix tests --ignore-scripts
+      - run: node scripts/build-student-house-entries.mjs --check
+      - run: node --test tests/register-completeness.test.mjs

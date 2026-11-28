@@ -248,18 +248,24 @@ export async function renderImportedExcel({root,db,tenant,lang,isCurrent,onBack,
  }
  let syncError=false, missingCalendars=0;
  try{
-  const [people,stays,charges,plans,items,details,enquiries,reviews,registrations,registrationAnswers,rooms,files,payments,allocations,reversals]=await Promise.all(
-   ['residents','tenancies','rent_charges','installment_plans','installment_items','resident_staff_details','resident_enquiries','resident_enquiry_reviews','registration_requests','registration_enquiries','rooms','residence_portal_files','payments','payment_allocations','payment_reversals'].map(list));
+  const sources=['residents','tenancies','rent_charges','installment_plans','installment_items','resident_staff_details','resident_enquiries','resident_enquiry_reviews','registration_requests','registration_enquiries','rooms','residence_portal_files','payments','payment_allocations','payment_reversals'];
+  const responses=await Promise.allSettled(sources.map(table=>list(table)));
+  const unavailable=sources.filter((_,i)=>responses[i].status!=='fulfilled'||!Array.isArray(responses[i].value));
+  if(unavailable.length)syncError=true;
+  const hasSource=table=>!unavailable.includes(table);
+  const financeAvailable=['rent_charges','installment_plans','installment_items','payments','payment_allocations','payment_reversals'].every(hasSource);
+  const [people,stays,charges,plans,items,details,enquiries,reviews,registrations,registrationAnswers,rooms,files,payments,allocations,reversals]=responses.map((result,i)=>hasSource(sources[i])?result.value:[]);
+
   const emailCounts=new Map();
   for(const p of people.filter(p=>p.active&&!p.archived_at)){const email=normalized(p.email);emailCounts.set(email,(emailCounts.get(email)||0)+1);}
-  const linkedEntries=await listImportedStudents(db,tenant,people,{includeVerified:true});
+  const linkedEntries=await listImportedStudents(db,tenant,people,{includeVerified:true}).catch(()=>{syncError=true;return [];});
   const reversed=new Set(reversals.map(x=>x.payment_id));
   const today=currentDate();
   for(const person of people.filter(p=>p.active&&!p.archived_at)){
    const requests=registrations.filter(r=>normalized(r.email)===normalized(person.email)&&r.contract_number===person.verified_contract_number&&['approved','invited'].includes(r.status));
    const request=requests.length===1?requests[0]:null;
    const submitted=registrationAnswers.find(a=>a.registration_id===request?.id);
-   const own=charges.filter(c=>c.resident_id===person.id);
+   const own=financeAvailable?charges.filter(c=>c.resident_id===person.id):[];
    const stay=stays.find(t=>t.resident_id===person.id&&t.starts_on===person.accommodation_from&&t.ends_on===person.accommodation_to);
    const detail=details.find(d=>d.resident_id===person.id);
    const review=reviews.find(r=>r.resident_id===person.id);
@@ -274,11 +280,12 @@ export async function renderImportedExcel({root,db,tenant,lang,isCurrent,onBack,
    if(!from||!to||!person.verified_room_number||!normalized(person.email))continue;
    let schedule=[],calendarStatus='Pripravený';
    try{
+    if(!financeAvailable)throw Error('Finančné údaje dočasne nedostupné.');
     schedule=buildStudentHouseSchedule({accommodation_from:person.accommodation_from,accommodation_to:person.accommodation_to,monthly_rent:stay?.rent,deposit:detail?.deposit_eur,admin_fee:detail?.administration_fee_eur,refrigerator_fee:detail?.refrigerator_fee_eur,verification_fee:detail?.verification_fee_eur},own,plans,items,person.id);
    }catch(error){calendarStatus=error.message;missingCalendars++;}
    const names=String(person.full_name??'').trim().split(/\s+/);
    const first=request?.first_name??names[0],last=request?.last_name??names.slice(1).join(' ');
-   const ownPayments=payments.filter(p=>p.resident_id===person.id&&!reversed.has(p.id));
+   const ownPayments=financeAvailable?payments.filter(p=>p.resident_id===person.id&&!reversed.has(p.id)):[];
    const paymentIds=new Set(ownPayments.map(p=>p.id));
    const ownAllocations=allocations.filter(a=>paymentIds.has(a.payment_id));
    for(const sheet of sheets.filter(s=>extraHeaders.has(s.sheet_order))){
@@ -328,12 +335,12 @@ export async function renderImportedExcel({root,db,tenant,lang,isCurrent,onBack,
      'dĺžka pobytu (mesiace)':(Number(to.slice(0,4))-Number(from.slice(0,4)))*12+Number(to.slice(5))-Number(from.slice(5))+1,
      'skutočný príchod':detail?.actual_arrival_on,
      'dodatočná chladnička':typeof enquiry?.own_refrigerator==='boolean'?(enquiry.own_refrigerator?'Áno':'Nie'):null,
-     'stav registrácie':request?.status,'stav dotazníka':({internal:'Schválený – import recepciou',approved:'Schválený recepciou',pending:'Čaká na schválenie',returned:'Vrátený na opravu',missing:'Neodoslaný'})[questionnaire],
+     'stav registrácie':request?.status,'stav dotazníka':hasSource('resident_enquiries')&&hasSource('resident_enquiry_reviews')?({internal:'Schválený – import recepciou',approved:'Schválený recepciou',pending:'Čaká na schválenie',returned:'Vrátený na opravu',missing:'Neodoslaný'})[questionnaire]:null,
      'dátum odoslania dotazníka':answers?.student_submitted_at,'preferovaný typ izby':enquiry?.preferred_room_type,
-     'stav dokumentov':files.filter(f=>f.resident_id===person.id&&f.active).map(f=>f.kind+(f.review_status?' · '+f.review_status:'')).join('\n'),
+     'stav dokumentov':hasSource('residence_portal_files')?files.filter(f=>f.resident_id===person.id&&f.active).map(f=>f.kind+(f.review_status?' · '+f.review_status:'')).join('\n'):null,
      'aktivácia profilu':person.profile_password_activated_at||'Čaká na aktiváciu',
      'predpísané v období (€)':monthCharges.length?total/100:null,'priradené úhrady v období (€)':monthCharges.length?paid/100:null,
-     'zostáva uhradiť v období (€)':monthCharges.length?Math.max(0,total-paid)/100:null,'nepriradené prijaté platby (€)':unallocated/100,
+     'zostáva uhradiť v období (€)':monthCharges.length?Math.max(0,total-paid)/100:null,'nepriradené prijaté platby (€)':financeAvailable?unallocated/100:null,
      'nedoplatok po splatnosti (€)':monthCharges.length?sum(dueDetails.filter(i=>i.due_on<today),i=>i.remaining)/100:null,
      'splatnosti a úhrady v období':dueDetails.sort((a,b)=>a.due_on.localeCompare(b.due_on)).map(i=>i.due_on+' · '+i.description+' · '+i.amount+' € · prijaté '+(i.paid/100).toFixed(2)+' €').join('\n'),
      splátky:monthSchedule.filter(i=>plans.some(p=>p.charge_id===i.id)).map(i=>i.due_on+' · '+i.amount+' €').join('\n'),
@@ -353,7 +360,7 @@ export async function renderImportedExcel({root,db,tenant,lang,isCurrent,onBack,
     });
    }
   }
- }catch{syncError=true;syncedCells.clear();appendRows.clear();receipts.clear();residentRows.clear();}
+ }catch{syncError=true;/* retain successfully merged rows; original cells are always available */}
  if(!isCurrent())return true;
  const section=el('section');section.className='sh-imported-register';
  const style=el('style',`
@@ -496,11 +503,7 @@ export async function renderImportedExcel({root,db,tenant,lang,isCurrent,onBack,
  const noteFor=(sheet,row,i)=>edits.get(cellKey(sheet,row,i))?.note??sheet.payload.comments?.[col(i)+row]??'';
  const valuesFor=(sheet,row,values)=>Array.from({length:baseWidth(sheet)+(extraHeaders.get(sheet.sheet_order)?.length||0)},(_,i)=>get(sheet,row,i,values[i]));
  const headersFor=sheet=>[...Array.from({length:baseWidth(sheet)},(_,i)=>sheet.payload.rows[0][1][i]),...(extraHeaders.get(sheet.sheet_order)||[])];
- const columnsFor=sheet=>{
-  const typeLabels=new Set(['š2','d2','d2v','sui2','š1+1','š2+2','m','manž.posteľ']);
-  const header=headersFor(sheet),typeIndex=header.findIndex(v=>['typ','typ izby'].includes(normalized(v)));
-  return header.map((_,i)=>i).filter(i=>typeIndex<0||i<=typeIndex||(!typeLabels.has(normalized(header[i]).replace(/\s+/g,''))&&!['typ','typ izby'].includes(normalized(header[i]))));
- };
+ const columnsFor=sheet=>headersFor(sheet).map((_,i)=>i);
  const recordsFor=sheet=>[...sheet.payload.rows.slice(1),...(appendRows.get(sheet.sheet_order)||[])];
  const noteRows=()=>sheets.flatMap(sheet=>Object.entries(sheet.payload.comments||{}).map(([ref,note])=>[sheet.sheet_name,ref,note]));
  function rowStay(header,values){
@@ -727,5 +730,5 @@ export async function renderImportedExcel({root,db,tenant,lang,isCurrent,onBack,
   count.textContent=w[11]+': '+shown+' / '+rows.length;activeCell=null;scroll.replaceChildren(table);refreshNavigation();
   if(target){target.focus({preventScroll:true});const cell=target.cells[visibleColumns.indexOf(focusedColumn??roomIndex)]??target.cells[0];(cell??target).scrollIntoView({block:'center',inline:'nearest'});if(cell)selectCell(cell);}
  }
- section.append(style,el('h3',w[0]),tools,el('p',syncError?'Údaje zo systému sa nepodarilo načítať. Zobrazené sú pôvodné hodnoty.':syncedCells.size?'Kalendáre na kontrolu: '+missingCalendars+'.':'Evidencia zatiaľ nemá overené údaje študentov zo systému.'),el('p','Modrá – zaplatené · Červená – treba zaplatiť · Zelená – ubytovanie pred splatnosťou · Biela – mimo obdobia ubytovania'),tabs,filterBar,results,count,scroll,nav);root.append(section);const searchChanged=()=>paint();search.addEventListener('input',searchChanged);stayFilter.onchange=searchChanged;paint();return true;
+ section.append(style,el('h3',w[0]),tools,el('p',syncError?'Niektoré údaje zo systému sa nepodarilo načítať. Zobrazené sú pôvodné a dostupné overené hodnoty.':syncedCells.size?'Kalendáre na kontrolu: '+missingCalendars+'.':'Evidencia zatiaľ nemá overené údaje študentov zo systému.'),el('p','Modrá – zaplatené · Červená – treba zaplatiť · Zelená – ubytovanie pred splatnosťou · Biela – mimo obdobia ubytovania'),tabs,filterBar,results,count,scroll,nav);root.append(section);const searchChanged=()=>paint();search.addEventListener('input',searchChanged);stayFilter.onchange=searchChanged;paint();return true;
 }

@@ -687,7 +687,7 @@ export async function renderStaffScreen(ctx) {
   const [roomCatalog,excelRoomType]=await Promise.all([ctx.list('rooms').catch(()=>[]),ctx.importedRoomType?.(person.id)]);
   if(!ctx.isCurrent())return;
   const assignedRoom=roomCatalog.find(x=>String(x.name||'').trim()===String(person.verified_room_number||'').trim());
-  const excelDetails=import('./imported-register.js?v=20261128-actual-arrival').then(async ({listImportedStudents})=>{
+  const excelDetails=import('./imported-register.js?v=20261128-complete-register').then(async ({listImportedStudents})=>{
      const entries=await listImportedStudents(ctx.db,ctx.tenant,[person],{includeVerified:true});
      const matches=entries.filter(entry=>entry.linked&&entry.from===person.accommodation_from&&String(entry.contractNumber??'').replace(/\s/g,'')===String(person.verified_contract_number??'').replace(/\s/g,''));
      return matches.length===1?matches[0]:null;
