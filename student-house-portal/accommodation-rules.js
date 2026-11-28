@@ -23,6 +23,39 @@ export function personalizedRules(data){
 export async function accommodationRulesDocument(data,runtime){
  const language=documentLanguage(data),english=language==='en';
  const blocks=personalizedRules(data);
+ // The Word original contains spacer rows, narrow price columns and a nested
+ // goods table. Normalize its presentation without changing any text or prices.
+ const tableBlocks=source=>{
+  const result=[];let rows=[];
+  const heading=(text,size=10)=>({type:'paragraph',align:'left',runs:[{text,bold:true,size}]});
+  const cell=(text,align='left')=>({span:1,blocks:[{type:'paragraph',align,runs:[{text,bold:true,size:10}]}]});
+  const flush=()=>{
+   if(!rows.length)return;
+   result.push({type:'table',widths:[7,60,17,16],rows:[
+    [cell(english?'No.':'Č.', 'center'),cell(english?'Item':'Položka'),cell(english?'Price':'Cena','center'),cell(english?'Unit':'Jednotka','center')],
+    ...rows
+   ]});rows=[];
+  };
+  for(const row of source.rows){
+   if(row.some(cell=>cell.blocks.some(b=>b.type==='table'))){
+    flush();for(const cell of row)for(const b of cell.blocks){
+     if(b.type==='table')result.push(...tableBlocks(b));
+     else if(textOf(b).trim())result.push(b);
+    }continue;
+   }
+   const populated=row.filter(cell=>cell.blocks.some(b=>textOf(b).trim()));
+   if(!populated.length)continue;
+   if(populated.length===1){
+    flush();result.push(heading(populated[0].blocks.map(textOf).filter(t=>t.trim()).join(' ')));continue;
+   }
+   if(row.length===4&&row.every(cell=>cell.span===1)){
+    rows.push(row.map((cell,i)=>({...cell,blocks:cell.blocks.filter(b=>textOf(b).trim()).map(b=>({...b,align:i===1?'left':'center'}))})));continue;
+   }
+   flush();result.push({...source,rows:[row]});
+  }
+  flush();return result;
+ };
+ const layoutBlocks=blocks.flatMap(b=>b.type==='table'?tableBlocks(b):[b]);
  if(!runtime){
   const [{PDFDocument},{default:fontkit},regular,bold]=await Promise.all([
    import('https://esm.sh/pdf-lib@1.17.1'),import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
@@ -34,7 +67,7 @@ export async function accommodationRulesDocument(data,runtime){
  const pdf=await runtime.PDFDocument.create();pdf.registerFontkit(runtime.fontkit);
  const normal=await pdf.embedFont(runtime.regularBytes,{subset:true}),bold=await pdf.embedFont(runtime.boldBytes,{subset:true});
  pdf.setTitle((english?'Accommodation Rules – ':'Ubytovací poriadok – ')+data.student_name);pdf.setCreator('Student House Bratislava · WEBU');pdf.setSubject(english?'Accommodation Rules translated from the supplied Slovak original':'Ubytovací poriadok podľa dodaného originálu');
- const width=595.28,height=841.89,margin=28.35,top=42.55,bottom=42.55;
+ const width=595.28,height=841.89,margin=36,top=42.55,bottom=42.55;
  let page,y;
  const next=()=>{page=pdf.addPage([width,height]);y=height-top;};next();
  function lines(block,available){
@@ -59,7 +92,7 @@ export async function accommodationRulesDocument(data,runtime){
   const wrapped=lines(block,available);let at=start;
   if(!wrapped.length)return at-5;
   for(const line of wrapped){
-   const size=Math.max(...line.parts.map(p=>p.size)),leading=size*1.15;
+   const size=Math.max(...line.parts.map(p=>p.size)),leading=size*1.2;
    if(draw&&at-leading<bottom){next();at=y;}
    let left=x+(block.align==='center'?(available-line.width)/2:block.align==='right'?available-line.width:0);
    if(draw)for(const part of line.parts){page.drawText(part.text,{x:left,y:at-part.size,font:part.font,size:part.size});left+=part.width;}
@@ -91,7 +124,13 @@ export async function accommodationRulesDocument(data,runtime){
      for(const cell of cells){
       let cellY=start-4;
       for(const b of cell.blocks)if(b.type==='paragraph')cellY=paragraph(b,left+4,cell.width-8,true,cellY);
-      page.drawRectangle({x:left,y:start-rowHeight,width:cell.width,height:rowHeight,borderWidth:0.4});left+=cell.width;
+      // Draw strokes only. drawRectangle may apply a default opaque fill,
+      // obscuring the text that was just rendered.
+      const right=left+cell.width,base=start-rowHeight;
+      for(const [a,b] of [[{x:left,y:start},{x:right,y:start}],[{x:right,y:start},{x:right,y:base}],[{x:right,y:base},{x:left,y:base}],[{x:left,y:base},{x:left,y:start}]]){
+       page.drawLine({start:a,end:b,thickness:0.4,color:{type:'RGB',red:0.56,green:0.60,blue:0.65}});
+      }
+      left=right;
      }
      y=start-rowHeight;
     }
@@ -99,8 +138,8 @@ export async function accommodationRulesDocument(data,runtime){
    }
   }
  }
- while(blocks.at(-1)?.type==='paragraph'&&!blocks.at(-1).runs.length)blocks.pop();
- render(blocks,margin,width-margin*2);
+ while(layoutBlocks.at(-1)?.type==='paragraph'&&!layoutBlocks.at(-1).runs.length)layoutBlocks.pop();
+ render(layoutBlocks,margin,width-margin*2);
  pdf.getPages().forEach((p,i)=>p.drawText(String(i+1),{x:width-margin-10,y:23,size:9,font:normal}));
  return new File([await pdf.save()],english?'ubytovaci-poriadok-en.pdf':'ubytovaci-poriadok.pdf',{type:'application/pdf'});
 }
