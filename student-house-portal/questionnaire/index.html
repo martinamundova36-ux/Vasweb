@@ -315,7 +315,8 @@ button.staff-archive-danger:hover{background:#831b24!important;color:#fff}
 <button type="button" id="openRegistration" style="background:#e6eef8;color:#142b4d;margin-top:12px;width:100%">Registrácia</button>
 <section id="registration" class="hide">
 <h2 id="regTitle">Registrácia ubytovania</h2>
-<p class="muted" id="regIntro">Registračný formulár môže odoslať ktokoľvek. Údaje overí recepcia podľa ubytovacej zmluvy. Prihlásenie sa aktivuje až po overení.</p>
+<div id="regApprovalNotice" role="note" style="margin:16px 0;padding:16px;border:1px solid #d8a744;border-left:5px solid #b7791f;border-radius:10px;background:#fff6dc;color:#503400;line-height:1.5"><strong id="regApprovalHeading" style="display:block;margin-bottom:8px">Dôležité – registrácia až po potvrdení pobytu</strong><p id="regApprovalText" style="margin:0 0 12px">Táto registrácia je určená výhradne študentom, ktorým už recepcia Student House Bratislava odsúhlasila ubytovanie telefonicky, osobne alebo e-mailom. Ak máš zatiaľ iba záujem o ubytovanie, tento dotazník nevypĺňaj. Vyplň formulár žiadosti o ubytovanie na našej webovej stránke.</p><a id="regApprovalLink" href="https://studenthousebratislavanew.wordpress.com/" style="display:inline-block;color:#17365d;font-weight:700;text-decoration:underline;overflow-wrap:anywhere">Prejsť na web Student House Bratislava</a></div>
+<p class="muted" id="regIntro">Vyplň celý dotazník, prilož fotografiu a odošli údaje na overenie recepciou.</p>
 <form id="regForm">
 <label for="regFirst" id="labFirst">Meno</label><input id="regFirst" autocomplete="given-name" maxlength="80" required>
 <label for="regLast" id="labLast">Priezvisko</label><input id="regLast" autocomplete="family-name" maxlength="80" required>
@@ -620,6 +621,9 @@ function translateRegister(){
  for(const [id,k] of Object.entries({openRegistration:"open",regTitle:"title",labFirst:"first",labLast:"last",labEmail:"email",labFrom:"from",labTo:"to",regPrivacyText:"privacy",regSend:"send",regBack:"back"}))$(id).textContent=k==='room'?ext.room:r[k];
  const titles=({sk:['Osobný dotazník a žiadosť o ubytovanie','Odoslať dotazník na schválenie'],en:['Personal questionnaire and accommodation application','Submit questionnaire for review'],ru:['Личная анкета и заявка на проживание','Отправить анкету на проверку'],uk:['Особиста анкета та заявка на проживання','Надіслати анкету на перевірку']})[lang];
  $('regTitle').textContent=titles[0];$('regSend').textContent=titles[1];
+ const approvalCopy=({"sk":["Dôležité – registrácia až po potvrdení pobytu","Táto registrácia je určená výhradne študentom, ktorým už recepcia Student House Bratislava odsúhlasila ubytovanie telefonicky, osobne alebo e-mailom. Ak máš zatiaľ iba záujem o ubytovanie, tento dotazník nevypĺňaj. Vyplň formulár žiadosti o ubytovanie na našej webovej stránke.","Prejsť na web Student House Bratislava","Osobný dotazník a registrácia ubytovania","Vyplň celý dotazník, prilož fotografiu a odošli údaje na overenie recepciou."],"en":["Important – register only after accommodation has been confirmed","This registration is exclusively for students whose accommodation has already been approved by Student House Bratislava reception by phone, in person or by email. If you are only interested in accommodation, do not complete this questionnaire. Please fill in the accommodation application form on our website instead.","Go to the Student House Bratislava website","Personal questionnaire and accommodation registration","Complete the questionnaire, attach a photo and submit your details for verification by reception."],"ru":["Важно — регистрация только после подтверждения проживания","Регистрация предназначена исключительно для студентов, которым рецепция Student House Bratislava уже подтвердила проживание по телефону, лично или по электронной почте. Если вы только хотите подать заявку на проживание, не заполняйте эту анкету. Заполните форму заявки на проживание на нашем сайте.","Перейти на сайт Student House Bratislava","Личная анкета и регистрация проживания","Заполните анкету, приложите фотографию и отправьте данные на проверку в рецепцию."],"uk":["Важливо — реєстрація лише після підтвердження проживання","Реєстрація призначена виключно для студентів, яким рецепція Student House Bratislava вже підтвердила проживання телефоном, особисто або електронною поштою. Якщо ви лише бажаєте подати заявку на проживання, не заповнюйте цю анкету. Заповніть форму заявки на проживання на нашому сайті.","Перейти на сайт Student House Bratislava","Особиста анкета та реєстрація проживання","Заповніть анкету, додайте фотографію та надішліть дані на перевірку до рецепції."]})[lang]||(["Dôležité – registrácia až po potvrdení pobytu","Táto registrácia je určená výhradne študentom, ktorým už recepcia Student House Bratislava odsúhlasila ubytovanie telefonicky, osobne alebo e-mailom. Ak máš zatiaľ iba záujem o ubytovanie, tento dotazník nevypĺňaj. Vyplň formulár žiadosti o ubytovanie na našej webovej stránke.","Prejsť na web Student House Bratislava","Osobný dotazník a registrácia ubytovania","Vyplň celý dotazník, prilož fotografiu a odošli údaje na overenie recepciou."]);
+ ['regApprovalHeading','regApprovalText','regApprovalLink','regTitle','regIntro'].forEach((id,i)=>$(id).textContent=approvalCopy[i]);
+ $('regApprovalLink').href=$('backToWebsite').href;
 }
 let regOpen=false;
 function setRegistration(on){
@@ -1642,7 +1646,7 @@ async function renderResidentDocuments(tenant,staff,own){
   const submissions=files.filter(x=>x.active&&['signed_contract','signed_rules','signed_gdpr','signed_schedule','signed_certificate','signed_deposit'].includes(x.kind))
     .sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
   if(!submissions.length)empty();
-  const [{reviewCopy},people]=await Promise.all([import('/student-house-portal/staff.js?v=20261128-public-questionnaire'),list('residents')]);
+  const [{reviewCopy},people]=await Promise.all([import('/student-house-portal/staff.js?v=20261128-questionnaire-print-3'),list('residents')]);
   const [saving,,,,,approved,returned,scheduleApproved,saveError]=reviewCopy[lang]||reviewCopy.en;
   for(const x of submissions){
    const name=people.find(p=>p.id===x.resident_id)?.full_name||x.user_id;
@@ -2008,7 +2012,7 @@ async function renderPanel(){
   if(staff&&['registrations','residents','questionnaires'].includes(tab)){
    const section=tab,role=member.role;
    heading(label(section),role==='org_admin'?(lang==='en'?'Student House Bratislava administrator':'Správca Student House Bratislava'):(lang==='en'?'Student House Bratislava reception':'Recepcia Student House Bratislava'));
-   const {renderStaffScreen}=await import('/student-house-portal/staff.js?v=20261128-public-questionnaire');
+   const {renderStaffScreen}=await import('/student-house-portal/staff.js?v=20261128-questionnaire-print-3');
    if(generation!==renderGeneration||member?.tenant_id!==tenant)return;
    const root=make('div'),notice=make('div');notice.setAttribute('role','status');notice.setAttribute('aria-live','polite');container.append(root);
    await renderStaffScreen({root,notice,db,tenant,userId:user.id,role,section:section==='questionnaires'?'residents':section,questionnaireMode:section==='questionnaires',lang,day,list,fileLink,importedRoomType:(id)=>importedRoomType(tenant,id),success:label('success'),refresh:()=>renderPanel(),openRegistrations:()=>navigate('registrations'),
