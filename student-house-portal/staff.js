@@ -802,9 +802,17 @@ export async function renderStaffScreen(ctx) {
    documentTopRow.append(...actions.children);
    panel.append(host);results.append(panel);
   }
-  const questionnairePdf=button('Stiahnuť dotazník PDF',async()=>{
-   if(!ctx.isCurrent()||questionnairePdf.disabled)return;
-   questionnairePdf.disabled=true;
+  const questionnairePdf=button('Stiahnuť dotazník PDF',()=>void outputQuestionnaire(false));
+  const questionnairePrint=button('Vytlačiť dotazník',()=>void outputQuestionnaire(true));
+  async function outputQuestionnaire(print){
+   if(!ctx.isCurrent()||questionnairePdf.disabled||questionnairePrint.disabled)return;
+   let preview=null;
+   if(print){
+    preview=window.open('about:blank','_blank');
+    if(!preview){status('Povoľ vyskakovacie okná pre tlač dotazníka alebo použi Stiahnuť dotazník PDF.',true);return;}
+    preview.opener=null;preview.document.title='Príprava dotazníka';preview.document.body.textContent='Pripravujem PDF na tlač…';
+   }
+   questionnairePdf.disabled=true;questionnairePrint.disabled=true;
    try{
     const [answers,stays,staff,excel,review]=await Promise.all([
      ctx.db.from('resident_enquiries').select('*').eq('tenant_id',ctx.tenant).eq('resident_id',person.id).maybeSingle(),
@@ -820,19 +828,27 @@ export async function renderStaffScreen(ctx) {
     const prefer=(a,b)=>a!==null&&a!==undefined&&a!==''?a:b;
     let photo=null;const record=residentPhoto(person);
     if(record){const url=await signedPhotoUrl(record);if(!url)throw Error('photo_unavailable');const response=await fetch(url,{cache:'no-store',referrerPolicy:'no-referrer'});if(!response.ok)throw Error('photo_unavailable');const bytes=await response.arrayBuffer();photo={bytes,type:new Uint8Array(bytes)[0]===137?'image/png':'image/jpeg'};}
-    const {downloadQuestionnaire}=await import('./questionnaire-document.js?v=20261128-1');
-    if(!ctx.isCurrent()||!questionnairePdf.isConnected)return;
-    await downloadQuestionnaire({source:'resident',name:person.full_name,email:person.email,
+    const {downloadQuestionnaire,buildQuestionnairePdf}=await import('./questionnaire-document.js?v=20261128-2');
+    if(!ctx.isCurrent()||!questionnairePdf.isConnected){preview?.close();return;}
+    const data={source:'resident',name:person.full_name,email:person.email,
      birth:prefer(q.date_of_birth,excel?.birth),nationality:prefer(q.nationality,prefer(staff.data?.nationality,excel?.nationality)),
      gender:prefer(q.gender,excel?.gender),identity:prefer(q.identity_document_number,excel?.identity),address:prefer(q.permanent_address,excel?.address),
      telephone:prefer(q.telephone,excel?.telephone),parent:prefer(q.parent_contact_email,excel?.parent),school:prefer(q.school,excel?.school),iban:prefer(q.iban,excel?.iban),
      preference:q.preferred_room_type?displayRoomType(q.preferred_room_type,ctx.lang):'',roomType:excelRoomType||assignedRoom?.category||excel?.roomType,room:person.verified_room_number||excel?.room,
      contract:person.verified_contract_number||excel?.contractNumber,from:person.accommodation_from,to:currentEnd,months,
-     expectedArrival:q.preferred_from,actualArrival:staff.data?.actual_arrival_on||excel?.actualArrival,rent,refrigerator:q.own_refrigerator},photo);
-   }catch(error){if(ctx.isCurrent())status(error?.message==='questionnaire_missing'?'Dotazník ešte nie je uložený.':'PDF dotazníka sa nepodarilo vytvoriť. Skontroluj údaje a fotografiu.',true);}
-   finally{questionnairePdf.disabled=false;}
-  });
-  if(documentTopRow.isConnected)documentTopRow.append(questionnairePdf);else results.append(questionnairePdf);
+     expectedArrival:q.preferred_from,actualArrival:staff.data?.actual_arrival_on||excel?.actualArrival,rent,refrigerator:q.own_refrigerator};
+    if(print){
+     const file=await buildQuestionnairePdf(data,photo);
+     if(!ctx.isCurrent()||!questionnairePrint.isConnected||preview.closed){preview.close();return;}
+     const url=URL.createObjectURL(file);preview.location.replace(url);
+     const timer=setInterval(()=>{if(preview.closed){clearInterval(timer);URL.revokeObjectURL(url);}},1500);
+     setTimeout(()=>{clearInterval(timer);URL.revokeObjectURL(url);},1800000);
+     status('PDF je otvorené. V prehliadači PDF vyber ikonu tlačiarne.');
+    }else await downloadQuestionnaire(data,photo);
+   }catch(error){preview?.close();if(ctx.isCurrent())status(error?.message==='questionnaire_missing'?'Dotazník ešte nie je uložený.':'PDF dotazníka sa nepodarilo vytvoriť. Skontroluj údaje a fotografiu.',true);}
+   finally{questionnairePdf.disabled=false;questionnairePrint.disabled=false;}
+  }
+  if(documentTopRow.isConnected)documentTopRow.append(questionnairePdf,questionnairePrint);else results.append(questionnairePdf,questionnairePrint);
   results.append(residentPhotoView(person,false));
   if(typeof ctx.uploadPrivateDocument==='function'){
    const title=({sk:'Nahrať profilovú fotografiu',en:'Upload profile photo',ru:'Загрузить фото профиля',uk:'Завантажити фото профілю'})[ctx.lang]||'Nahrať profilovú fotografiu';
