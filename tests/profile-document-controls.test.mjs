@@ -25,6 +25,7 @@ for(const slug of ['zmluva','gdpr','ziadost-o-vratenie-depozitu','potvrdenie-o-u
 await render({tenant,files:[],target,fixedPerson:person,selectedSlug:'ubytovaci-poriadok'});
 assert.equal([...target.querySelectorAll('button')].find(b=>b.textContent==='Vygenerovať').disabled,false,'Rules render from original source without any PDF template');
 assert.equal(target.querySelector('select').value,'sk');
+assert.deepEqual([...target.querySelector('select').options].map(o=>o.value),['sk','en']);
 assert.equal(target.querySelector('input[type=date]').value.length,10);
 await render({tenant,files:[],target,fixedPerson:person,selectedSlug:'splatkovy-kalendar'});
 assert.equal([...target.querySelectorAll('button')].find(b=>b.textContent==='Vygenerovať').disabled,false);

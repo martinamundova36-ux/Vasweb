@@ -32,6 +32,11 @@ try{
   assert.equal(await page.getByRole('button',{name:'Uložiť do profilu',exact:true}).isDisabled(),true);
   assert.equal(await page.getByRole('combobox').count(),1);
  }
+ await page.evaluate(()=>window.openGenerator('ubytovaci-poriadok'));
+ assert.deepEqual(await page.getByRole('combobox').locator('option').evaluateAll(options=>options.map(o=>o.value)),['sk','en']);
+ await page.getByRole('combobox').selectOption('en');
+ assert.equal(await page.getByRole('button',{name:'Vygenerovať',exact:true}).isDisabled(),false);
+ assert.equal(await page.getByRole('button',{name:'Uložiť do profilu',exact:true}).isDisabled(),true);
  const filename='Original-'+('dlhy-nazov-suboru-'.repeat(25))+'.pdf';
  await page.evaluate(name=>window.openGenerator('gdpr',[{id:'synthetic-template',kind:'gdpr_template',active:true,original_name:name}]),filename);
  for(const width of [320,390,768]){

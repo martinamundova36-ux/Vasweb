@@ -31,7 +31,7 @@ const html=readFileSync('student-house-portal/index.html','utf8');
 const generator=html.slice(html.indexOf('async function renderStudentDocumentGenerator('),html.indexOf('async function renderResidentDocuments('))
  .replace("await import('/student-house-portal/student-house-provider.js')",'provider')
  .replace("await import('/student-house-portal/residence-document.js?v=20261128-bilingual-details')",'documents')
- .replace("await import('/student-house-portal/accommodation-rules.js?v=20261128-native-rules')",'rules');
+ .replace("await import('/student-house-portal/accommodation-rules.js?v=20261128-rules-sk-en')",'rules');
 const {window}=new JSDOM('<main id="target"></main>');const {document,Option,Event}=window;
 window.HTMLElement.prototype.scrollIntoView=function(){};window.confirm=()=>true;
 const tenant='ae045243-98f0-4f22-a736-d33a92f9ba61';
@@ -59,4 +59,48 @@ assert.equal(uploaded.kind,'resident_document');assert.equal(uploaded.residentId
 assert.equal(uploaded.file.name,'ubytovaci-poriadok.pdf');assert.ok(uploaded.file.size>10000);
 assert.ok(target.textContent.includes('✓ Dokument je v profile študenta.'));
 console.log('PASS: profile Vygenerovať → PDF preview/download → Uložiť do profilu, with no uploaded PDF or form fields.');
+// Language changes must invalidate the old PDF before generating and saving English.
+const language=target.querySelector('select');
+assert.deepEqual([...language.options].map(option=>option.value),['sk','en']);
+language.value='en';language.dispatchEvent(new Event('change'));
+assert.equal(save.disabled,true);assert.equal(target.querySelectorAll('a[download]').length,0);
+await generate.onclick();assert.equal(save.disabled,false,target.textContent);
+assert.equal(target.querySelector('a[download]').download,'ubytovaci-poriadok-en.pdf');
+await save.onclick();assert.equal(uploaded.file.name,'ubytovaci-poriadok-en.pdf');assert.equal(uploaded.residentId,person.id);
+const enBytes=new Uint8Array(await uploaded.file.arrayBuffer());
+writeFileSync('/tmp/student-house-rules-en-test.pdf',enBytes);
+const enPdf=await PDFDocument.load(enBytes);assert.ok(enPdf.getTitle().startsWith('Accommodation Rules'));
+const translated=originalRulesText('en');
+for(let article=1;article<=8;article++)assert.ok(translated.includes('Article '+article));
+for(const heading of ['ADDITIONAL SERVICES PRICE LIST','GOODS FOR SALE','RESIDENTS’ OBLIGATIONS','FINES','FINAL PROVISIONS'])assert.ok(translated.includes(heading));
+assert.ok(!/Ubytovan|ubytovan|Článok|Číslo izby|Meno a/.test(translated));
+const enPersonal=JSON.stringify(personalizedRules({...data,language:'en'}));
+for(const value of ['Full name: QA Žofia Українка','Room number: 125','Agreement number: 2026001','Signature:','28 November 2026'])assert.ok(enPersonal.includes(value));
+assert.throws(()=>personalizedRules({...data,language:'de'}),/jazyk/);
+// All clause numbers, cross-references, amounts, time limits and table dimensions remain intact.
+import {englishRulesBlocks} from '../student-house-portal/templates/accommodation-rules-en.js';
+function compare(original,english){
+ assert.equal(english.length,original.length);
+ original.forEach((block,index)=>{
+  const counterpart=english[index];
+  if(block.type==='table')block.rows.forEach((row,r)=>row.forEach((cell,c)=>compare(cell.blocks,counterpart.rows[r][c].blocks)));
+  else{
+   const numbers=b=>b.runs.map(r=>r.text).join('').match(/\d+(?:[.:]\d+)*/g)||[];
+   assert.deepEqual(numbers(counterpart),numbers(block),'Numbers must match: '+block.runs.map(r=>r.text).join(''));
+  }
+ });
+}
+compare(rulesSource.blocks,englishRulesBlocks(rulesSource.blocks));
+assert.equal(originalRulesText(),text,'English generation does not change the Slovak original');
+console.log('PASS: complete English text, 8 articles, all numbers/fees/time limits, SK/EN selection, stale-PDF invalidation, localized identity, English PDF preview and save. Pages:',enPdf.getPageCount());
+const originalGenerator=rules.accommodationRulesDocument;
+let releaseGeneration,enteredGeneration;
+const entered=new Promise(resolve=>{enteredGeneration=resolve;});
+rules.accommodationRulesDocument=async input=>{enteredGeneration();await new Promise(resolve=>{releaseGeneration=resolve;});return originalGenerator(input);};
+const pending=generate.onclick();await entered;
+language.value='sk';language.dispatchEvent(new Event('change'));releaseGeneration();await pending;
+assert.equal(save.disabled,true,'A generation completed after a language change must not become savable');
+assert.equal(target.querySelectorAll('a[download]').length,0,'A stale language PDF must not be shown');
+rules.accommodationRulesDocument=originalGenerator;
+console.log('PASS: changing language during PDF generation prevents a stale-language PDF from being shown or saved.');
 window.close();

@@ -1,23 +1,27 @@
 import {rulesSource} from './templates/accommodation-rules-source.js?v=20261128-native-rules';
+import {englishRulesBlocks} from './templates/accommodation-rules-en.js?v=20261128-rules-sk-en';
 export {rulesSource};
+const documentLanguage=data=>{const language=data.language||'sk';if(!['sk','en'].includes(language))throw Error('Nepodporovaný jazyk dokumentu.');return language;};
 const textOf=block=>block.type==='paragraph'?block.runs.map(r=>r.text).join(''):block.rows.flatMap(row=>row.map(cell=>cell.blocks.map(textOf).join('\n'))).join('\n');
-export const originalRulesText=()=>rulesSource.blocks.map(textOf).join('\n');
+export const originalRulesText=(language='sk')=>(language==='en'?englishRulesBlocks(rulesSource.blocks):rulesSource.blocks).map(textOf).join('\n');
 export function personalizedRules(data){
+ const language=documentLanguage(data),english=language==='en';
  for(const key of ['student_name','room_number','contract_number','signature_place','signature_date'])if(!String(data[key]??'').trim())throw Error('Doplň údaj: '+({student_name:'meno a priezvisko',room_number:'číslo izby',contract_number:'číslo zmluvy',signature_place:'miesto podpisu',signature_date:'dátum podpisu'})[key]);
  if(!/^\d{4}-\d{2}-\d{2}$/.test(data.signature_date))throw Error('Skontroluj dátum podpisu.');
- const date=data.signature_date.split('-').reverse().join('.');
+ const date=english?new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(data.signature_date+'T12:00:00Z')):data.signature_date.split('-').reverse().join('.');
  const replace=block=>{
   if(block.type==='table')return {...block,rows:block.rows.map(row=>row.map(cell=>({...cell,blocks:cell.blocks.map(replace)})))};
-  const values={student_name:'Meno a priezvisko: '+data.student_name,room_number:'Číslo izby: '+data.room_number,signature:'Podpis: ______________________________',signature_date:(data.signature_place==='Bratislava'?'V Bratislave':data.signature_place)+': '+date};
+  const values=english?{student_name:'Full name: '+data.student_name,room_number:'Room number: '+data.room_number,signature:'Signature: ______________________________',signature_date:'In '+data.signature_place+': '+date}:{student_name:'Meno a priezvisko: '+data.student_name,room_number:'Číslo izby: '+data.room_number,signature:'Podpis: ______________________________',signature_date:(data.signature_place==='Bratislava'?'V Bratislave':data.signature_place)+': '+date};
   return block.field?{...block,runs:[{text:values[block.field],bold:false,size:10}]}:{...block,runs:block.runs.map(r=>({...r}))};
  };
- const blocks=rulesSource.blocks.map(replace);
+ const blocks=(english?englishRulesBlocks(rulesSource.blocks):rulesSource.blocks).map(replace);
  const room=blocks.findIndex(b=>b.field==='room_number');
- blocks.splice(room+1,0,{type:'paragraph',align:'left',runs:[{text:'Číslo zmluvy: '+data.contract_number,size:10,bold:false}]});
+ blocks.splice(room+1,0,{type:'paragraph',align:'left',runs:[{text:(english?'Agreement number: ':'Číslo zmluvy: ')+data.contract_number,size:10,bold:false}]});
  return blocks;
 }
 // This creates every page from source text. No PDF attachment or AcroForm is read or copied.
 export async function accommodationRulesDocument(data,runtime){
+ const language=documentLanguage(data),english=language==='en';
  const blocks=personalizedRules(data);
  if(!runtime){
   const [{PDFDocument},{default:fontkit},regular,bold]=await Promise.all([
@@ -29,7 +33,7 @@ export async function accommodationRulesDocument(data,runtime){
  }
  const pdf=await runtime.PDFDocument.create();pdf.registerFontkit(runtime.fontkit);
  const normal=await pdf.embedFont(runtime.regularBytes,{subset:true}),bold=await pdf.embedFont(runtime.boldBytes,{subset:true});
- pdf.setTitle('Ubytovací poriadok – '+data.student_name);pdf.setCreator('Student House Bratislava · WEBU');pdf.setSubject('Ubytovací poriadok podľa dodaného originálu');
+ pdf.setTitle((english?'Accommodation Rules – ':'Ubytovací poriadok – ')+data.student_name);pdf.setCreator('Student House Bratislava · WEBU');pdf.setSubject(english?'Accommodation Rules translated from the supplied Slovak original':'Ubytovací poriadok podľa dodaného originálu');
  const width=595.28,height=841.89,margin=28.35,top=42.55,bottom=42.55;
  let page,y;
  const next=()=>{page=pdf.addPage([width,height]);y=height-top;};next();
@@ -98,5 +102,5 @@ export async function accommodationRulesDocument(data,runtime){
  while(blocks.at(-1)?.type==='paragraph'&&!blocks.at(-1).runs.length)blocks.pop();
  render(blocks,margin,width-margin*2);
  pdf.getPages().forEach((p,i)=>p.drawText(String(i+1),{x:width-margin-10,y:23,size:9,font:normal}));
- return new File([await pdf.save()],'ubytovaci-poriadok.pdf',{type:'application/pdf'});
+ return new File([await pdf.save()],english?'ubytovaci-poriadok-en.pdf':'ubytovaci-poriadok.pdf',{type:'application/pdf'});
 }
