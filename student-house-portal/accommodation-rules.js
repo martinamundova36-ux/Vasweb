@@ -55,7 +55,37 @@ export async function accommodationRulesDocument(data,runtime){
   }
   flush();return result;
  };
- const layoutBlocks=blocks.flatMap(b=>b.type==='table'?tableBlocks(b):[b]);
+ // Article 7: keep every original numbered provision and all qualifications,
+ // but move the monetary amount into a separate, right-aligned column.
+ const fineCell=(text,align='left',bold=false)=>({span:1,blocks:[{type:'paragraph',align,runs:[{text,bold,size:10}]}]});
+ const finesTable=source=>{
+  const rows=[[fineCell(english?'No.':'Č.','center',true),fineCell(english?'Violation / provision':'Porušenie / ustanovenie','left',true),fineCell(english?'Fine':'Pokuta','right',true)]];
+  for(const b of source){
+   const text=textOf(b).replace(/\s+/gu,' ').trim();
+   if(!text)continue;
+   const item=text.match(/^(\d+)\.\s*(.*)$/u);
+   if(!item){if(rows.length===1)throw Error('Missing preceding fine');rows.at(-1)[1].blocks.push({...b,align:'left'});continue;}
+   const [,number,body]=item;
+   const amount=body.match(english?/€\s*\d+(?:\/(?:person|month))?/u:/\d+,-\s*€(?:\/(?:osoba|mesiac))?/u);
+   if(number!=='25'&&!amount)throw Error('Chýba suma pokuty č. '+number);
+   let description=body,price='—';
+   if(amount){
+    const before=body.slice(0,amount.index).trim(),after=body.slice(amount.index+amount[0].length).trim();
+    description=(before.replace(/:\s*$/u,'')+(after?(after.startsWith(',')?'':' ')+after:'')).trim();
+    price=amount[0].replace(/\s+/gu,' ').replace(/,-\s*€/u,' €');
+    if(number==='23')price=english?'€10 / hour':'10 € / hod.';
+   }
+   rows.push([fineCell(number+'.','center'),fineCell(description),fineCell(price,'right',true)]);
+  }
+  if(rows.length!==26)throw Error('Neúplná tabuľka pokút.');
+  return {type:'table',widths:[7,73,20],rows,repeatHeader:true};
+ };
+ const article7=blocks.findIndex(b=>b.type==='paragraph'&&textOf(b).trim()===(english?'Article 7':'Článok 7'));
+ const article8=blocks.findIndex(b=>b.type==='paragraph'&&textOf(b).trim()===(english?'Article 8':'Článok 8'));
+ if(article7<0||article8<=article7)throw Error('Chýba článok o pokutách.');
+ const firstFine=blocks.findIndex((b,i)=>i>article7&&i<article8&&b.type==='paragraph'&&/^1\.\s/u.test(textOf(b).trim()));
+ if(firstFine<0)throw Error('Chýba zoznam pokút.');
+ const layoutBlocks=[...blocks.slice(0,firstFine),finesTable(blocks.slice(firstFine,article8)),...blocks.slice(article8)].flatMap(b=>b.type==='table'&&!b.repeatHeader?tableBlocks(b):[b]);
  if(!runtime){
   const [{PDFDocument},{default:fontkit},regular,bold]=await Promise.all([
    import('https://esm.sh/pdf-lib@1.17.1'),import('https://esm.sh/@pdf-lib/fontkit@1.1.1'),
@@ -112,10 +142,12 @@ export async function accommodationRulesDocument(data,runtime){
     y=paragraph(block,x,available);
    }else{
     const total=block.widths.reduce((sum,v)=>sum+v,0)||1;
-    for(const row of block.rows){
+    const header=block.repeatHeader?block.rows[0]:null;
+    const rowHeightFor=row=>{let column=0;return Math.max(...row.map(cell=>{const fraction=block.widths.slice(column,column+cell.span).reduce((sum,v)=>sum+v,0)/total;column+=cell.span;return cell.blocks.reduce((h,b)=>h+(b.type==='paragraph'?1000-paragraph(b,0,available*fraction-8,false,1000):20),0);}))+8;};
+    const drawRow=row=>{
      // Nested source tables become full-width content, preserving their order and wording.
-     if(row.some(cell=>cell.blocks.some(b=>b.type==='table'))){for(const cell of row)render(cell.blocks,x,available);continue;}
-     if(row.every(cell=>cell.blocks.every(b=>b.type==='paragraph'&&!b.runs.length)))continue;
+     if(row.some(cell=>cell.blocks.some(b=>b.type==='table'))){for(const cell of row)render(cell.blocks,x,available);return;}
+     if(row.every(cell=>cell.blocks.every(b=>b.type==='paragraph'&&!b.runs.length)))return;
      let column=0;
      const cells=row.map(cell=>{const fraction=block.widths.slice(column,column+cell.span).reduce((sum,v)=>sum+v,0)/total;column+=cell.span;return {...cell,width:available*fraction};});
      const rowHeight=Math.max(...cells.map(cell=>cell.blocks.reduce((h,b)=>h+(b.type==='paragraph'?1000-paragraph(b,0,cell.width-8,false,1000):20),0)))+8;
@@ -133,6 +165,11 @@ export async function accommodationRulesDocument(data,runtime){
       left=right;
      }
      y=start-rowHeight;
+    };
+    if(header&&y-rowHeightFor(header)-rowHeightFor(block.rows[1])<bottom)next();
+    for(const [index,row] of block.rows.entries()){
+     if(header&&index>0&&y-rowHeightFor(row)<bottom){next();drawRow(header);}
+     drawRow(row);
     }
     y-=5;
    }
