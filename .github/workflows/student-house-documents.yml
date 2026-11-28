@@ -1,0 +1,32 @@
+name: Student House profile documents
+on:
+  push:
+    paths:
+      - 'student-house-portal/**'
+      - 'tests/profile-document-controls*'
+      - 'tests/package*.json'
+      - '.github/workflows/student-house-documents.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  profile-documents:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --prefix tests --ignore-scripts
+      - name: Check profile controls, preservation, reviews and payment calculations
+        run: |
+          node scripts/build-student-house-entries.mjs --check
+          node tests/profile-document-controls.test.mjs
+          node tests/document-review.test.mjs
+          node tests/document-workflow.test.mjs
+          node tests/operational-export.test.mjs
+          node tests/mail-events.test.mjs
+          node --test tests/contract-language.test.mjs tests/studenthouse-first-payment.test.mjs scripts/test_student_house_payment_dates.mjs
+      - run: npx --prefix tests playwright install --with-deps chromium
+      - run: node tests/profile-document-controls.browser.mjs

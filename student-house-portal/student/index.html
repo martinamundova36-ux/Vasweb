@@ -1300,7 +1300,7 @@ async function renderStudentDocumentGenerator({tenant,files,target,fixedPerson=n
     const workingContract=originalContract&&!shared;
     const originalCertificate=workingKind==='certificate_draft'&&isStudentHouse(tenant);
     const originalDeposit=workingKind==='deposit_template'&&isStudentHouse(tenant);
-    const requiresApprovedQuestionnaire=originalCertificate;
+    const requiresApprovedQuestionnaire=originalCertificate||kind==='schedule_draft';
     const requiresOfficial=Boolean(templateKind);
     const dynamicOriginal=['rules_template','gdpr_template'].includes(workingKind);
     const official=make('input');official.type='checkbox';official.disabled=true;official.checked=Boolean(shared&&requiresOfficial);
@@ -1339,7 +1339,7 @@ async function renderStudentDocumentGenerator({tenant,files,target,fixedPerson=n
        const excel=matches.length===1?matches[0]:null;
        documentDetails={...documentDetails,deposit_eur:documentDetails?.deposit_eur??excel?.deposit,administration_fee_eur:documentDetails?.administration_fee_eur??excel?.administrationFee};
       }
-      const data=fieldsForDocument(workingKind,verifiedPerson,answers,tenancy?{...tenancy,room_type:(workingKind==='contract_draft'?await importedRoomType(tenant,verifiedPerson.id):'')||assignedRoom?.category||''}:tenancy,documentDetails,extras);
+      const data=fieldsForDocument(workingKind==='schedule_draft'?'contract_draft':workingKind,verifiedPerson,answers,tenancy?{...tenancy,room_type:(workingKind==='contract_draft'?await importedRoomType(tenant,verifiedPerson.id):'')||assignedRoom?.category||''}:tenancy,documentDetails,extras);
       let attachment;
       if(workingContract){
        const response=await fetch('/student-house-portal/templates/Student_House_zmluva_SK_EN_PRACOVNA_v1.pdf',{cache:'no-store'});
@@ -1384,6 +1384,7 @@ async function renderStudentDocumentGenerator({tenant,files,target,fixedPerson=n
       }else if(kind==='schedule_draft'){
        const {buildStudentHouseSchedule,contractScheduleDocument}=await import('/student-house-portal/installment-document.js?v=20261127-addendum-month-options');
        const [charges,plans,items]=await Promise.all([list('rent_charges',{resident_id:person.id}),list('installment_plans',{resident_id:person.id}),list('installment_items')]);
+       const names=String(data.student_name||'').trim().split(/\s+/);data.first_name=names.shift()||'';data.last_name=names.join(' ');
        result=await contractScheduleDocument(data,buildStudentHouseSchedule(data,charges,plans,items,person.id));prepared=result;
       }else throw Error('Chýba originálna vyplniteľná predloha.');
       if(!card.isConnected||!isStaff()||member?.tenant_id!==tenant)return;

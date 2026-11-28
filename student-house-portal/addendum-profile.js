@@ -37,11 +37,11 @@ export function attachAccommodationAddendum(host,person,tenant,{trigger,show=fal
   };
   publish.onclick=async()=>{
    if(!generated||publish.disabled)return;
-   publish.disabled=generate.disabled=true;
+   const saved=generated;publish.disabled=generate.disabled=true;
    try{
     // The existing Excel writer remains the sole authority for extension data.
-    await person.saveAddendum(generated.data);
-    if(!await saveToProfile(generated.file,publish))throw Error('Dodatok je v Exceli, ale PDF sa nepodarilo uložiť. Zopakuj uloženie.');
+    await person.saveAddendum(saved.data);
+    if(!await saveToProfile(saved.file,publish))throw Error('Dodatok je v Exceli, ale PDF sa nepodarilo uložiť. Zopakuj uloženie.');
     status.textContent='✓ Dodatok je uložený v profile aj Exceli.';
    }catch(error){status.textContent=error.message;publish.disabled=false;}finally{generate.disabled=false;}
   };
