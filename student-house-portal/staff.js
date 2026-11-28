@@ -1,4 +1,3 @@
-import {appendQuestionnairePriceList} from './questionnaire-prices.js?v=20261128-public-questionnaire';
 import {questionnaireState,RECEPTION_IMPORT} from './questionnaire-review.js?v=20261128-internal';
 import {providerText,normalizeContractSymbol,isStudentHouse} from './student-house-provider.js';
 import {advanceRentDueDate} from './ledger.js';
@@ -958,7 +957,7 @@ export async function renderStaffScreen(ctx) {
      .eq('tenant_id',ctx.tenant).eq('resident_id',person.id).maybeSingle();
    if(!ctx.isCurrent()||!enquiryBox.isConnected)return;
    if(enquiryError){enquiryBox.append(el('p','danger',w.failed));}
-   else if(!enquiry){enquiryBox.append(el('p','muted',ctx.lang==='en'?'The student has not completed the online questionnaire.':'Študent ešte nevyplnil online dotazník.'));if(questionnaireMode&&isStudentHouse(ctx.tenant))appendQuestionnairePriceList(enquiryBox,{lang:ctx.lang,contractRent:excelAtOpen?.monthly??null});}
+   else if(!enquiry){enquiryBox.append(el('p','muted',ctx.lang==='en'?'The student has not completed the online questionnaire.':'Študent ešte nevyplnil online dotazník.'));}
    else{
     const translated=ctx.lang==='en';
     const values=[
@@ -985,12 +984,7 @@ export async function renderStaffScreen(ctx) {
      uk:'Дати проживання, тривалість і призначена кімната беруться з підтвердженого запису вище; студент не заповнює їх повторно.'
     })[ctx.lang]);
     enquiryBox.append(dataList,sourceNotice);
-    if(questionnaireMode&&isStudentHouse(ctx.tenant)){
-     const {data:priceStays}=await ctx.db.from('tenancies').select('rent,starts_on').eq('tenant_id',ctx.tenant).eq('resident_id',person.id);
-     if(!ctx.isCurrent()||!enquiryBox.isConnected)return;
-     const agreed=(priceStays||[]).find(s=>s.starts_on===person.accommodation_from)?.rent??excel?.monthly??null;
-     appendQuestionnairePriceList(enquiryBox,{lang:ctx.lang,preference:enquiry.preferred_room_type,contractRent:agreed});
-    }
+
     enquiryBox.append(reviewHint);
 
     const {data:review,error:reviewError}=await ctx.db.from('resident_enquiry_reviews')
