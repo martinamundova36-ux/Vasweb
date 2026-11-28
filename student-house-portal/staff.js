@@ -1,4 +1,4 @@
-import {appendQuestionnairePriceList} from './questionnaire-prices.js?v=20261128-room-prices';
+import {appendQuestionnairePriceList} from './questionnaire-prices.js?v=20261128-public-questionnaire';
 import {questionnaireState,RECEPTION_IMPORT} from './questionnaire-review.js?v=20261128-internal';
 import {providerText,normalizeContractSymbol,isStudentHouse} from './student-house-provider.js';
 import {advanceRentDueDate} from './ledger.js';
@@ -255,6 +255,11 @@ export async function renderStaffScreen(ctx) {
  })[ctx.lang]||['Všetky dotazníky','Čakajú na kontrolu','Schválené','Vrátené na opravu','Neodoslané','Otvoriť dotazník'];
  const refresh = button(w.refresh, () => ctx.refresh());
  ctx.root.append(refresh, ctx.notice);
+ if(questionnaireMode&&isStudentHouse(ctx.tenant)){
+  const links=el('div','staff-actions');
+  const publicLink=el('a','btn-secondary',ctx.lang==='en'?'Open public questionnaire':'Otvoriť externý dotazník');publicLink.href='/student-house-portal/student/?view=register&lang='+encodeURIComponent(ctx.lang);publicLink.target='_blank';publicLink.rel='noopener noreferrer';links.append(publicLink);
+  if(typeof ctx.openRegistrations==='function')links.append(button(ctx.lang==='en'?'External applications – review':'Externé dotazníky – čakajú na kontrolu',()=>ctx.openRegistrations()));ctx.root.append(links);
+ }
  const filters = el('div','staff-filters');
  const search = el('input'); search.type='search';search.placeholder=w.search;search.setAttribute('aria-label',w.search);
  const select = el('select');select.setAttribute('aria-label',ctx.section==='residents'?w.state:w.allRegistrations);

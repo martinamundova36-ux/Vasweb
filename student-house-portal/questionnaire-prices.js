@@ -29,12 +29,30 @@ export function appendQuestionnairePriceList(host,{lang='sk',preference='',contr
  function show(){const amount=roomQuote(type.value,offer.value);result.textContent=(en?'Reference monthly price: ':'Cenníková cena / mesiac: ')+(amount===null?'—':money(amount));}
  function choices(){offer.replaceChildren(option('',en?'Choose occupancy':'Vyber obsadenosť'));for(const [key] of ROOM_PRICES.find(r=>r.id===type.value)?.offers||[])offer.append(option(key,labels[key]));if(offer.options.length===2)offer.selectedIndex=1;show();}
  type.addEventListener('change',choices);offer.addEventListener('change',show);
- const savedType=String(preference).split(' / ')[0].trim();if(ROOM_PRICES.some(r=>r.id===savedType))type.value=savedType;choices();
- const occupancy=String(preference).split(' / ')[1]?.trim();const key=occupancy==='Zdieľaná izba'?'bed':occupancy==='Celá izba'?'private':'';if(key&&[...offer.options].some(o=>o.value===key)){offer.value=key;show();}
+ const savedSelection=preferenceOffer(preference);if(ROOM_PRICES.some(r=>r.id===savedSelection.type))type.value=savedSelection.type;choices();
+ if(savedSelection.offer&&[...offer.options].some(o=>o.value===savedSelection.offer)){offer.value=savedSelection.offer;show();}
  const scroll=e('div');scroll.style.cssText='overflow-x:auto;max-width:100%';const table=e('table');table.style.cssText='width:100%;border-collapse:collapse;font-size:13px';const head=e('thead'),tr=e('tr');
  for(const label of [en?'Room':'Typ izby',en?'Occupancy':'Obsadenosť',en?'EUR / month':'€ / mesiac']){const th=e('th',label);th.style.cssText='padding:8px;border:1px solid #cbd8e8;text-align:left;background:#e5eef9;color:#142b4d';tr.append(th);}head.append(tr);table.append(head);const body=e('tbody');
  for(const room of ROOM_PRICES)for(const [key,amount] of room.offers){const row=e('tr');for(const [i,label] of [room.name,labels[key],money(amount)].entries()){const td=e('td',label);td.style.cssText='padding:7px;border:1px solid #cbd8e8;'+(i===2?'text-align:right;white-space:nowrap':'');row.append(td);}body.append(row);}
  table.append(body);scroll.append(table);section.append(scroll);
  const hint=e('p',en?'Selection is a reference quote, not a saved change to the questionnaire.':'Výber slúži na výpočet orientačnej ceny, zatiaľ sa neukladá ako zmena dotazníka.');hint.className='small';section.append(hint);host.append(section);
  return section;
+}
+
+// Canonical stored preference: retain legacy shared/private labels and distinguish other offers.
+export const OFFER_LABELS={
+ bed:['Zdieľaná izba','Shared room – one bed','Общая комната – одно место','Спільна кімната – одне місце'],
+ two:['Dve osoby – spolu','Two people – total','Два человека – всего','Двоє осіб – разом'],
+ private:['Celá izba','Entire room – one person','Вся комната – один человек','Уся кімната – одна особа'],
+ single:['Jednolôžková izba / 1 osoba','Single room – one person','Одноместная комната','Одномісна кімната'],
+ largeTwo:['Veľká izba / 2 osoby','Large room – two people','Большая комната – два человека','Велика кімната – двоє осіб'],
+ largeOne:['Veľká izba / 1 osoba','Large room – one person','Большая комната – один человек','Велика кімната – одна особа']
+};
+export function storedRoomPreference(type,offer){
+ return roomQuote(type,offer)===null?'':type+' / '+OFFER_LABELS[offer][0];
+}
+export function preferenceOffer(preference){
+ const [type,...rest]=String(preference||'').split(' / '),label=rest.join(' / ');
+ const offer=Object.keys(OFFER_LABELS).find(k=>OFFER_LABELS[k][0]===label);
+ return {type,offer:roomQuote(type,offer)===null?'':offer};
 }
