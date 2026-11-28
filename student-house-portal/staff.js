@@ -710,7 +710,7 @@ export async function renderStaffScreen(ctx) {
    openAddendum.disabled=true;
    try{
    const [excel,{attachAccommodationAddendum},{data:stays},{data:answers}]=await Promise.all([
-    excelDetails,import('./accommodation-addendum.js?v=20261127-sk-addendum'),
+    excelDetails,import('./addendum-profile.js?v=20261128-profile-documents'),
     ctx.db.from('tenancies').select('rent,starts_on,ends_on').eq('tenant_id',ctx.tenant).eq('resident_id',person.id),
     ctx.db.from('resident_enquiries').select('permanent_address,date_of_birth,nationality,identity_document_number,telephone,parent_contact_email,school,iban')
      .eq('tenant_id',ctx.tenant).eq('resident_id',person.id).maybeSingle()
@@ -729,7 +729,7 @@ export async function renderStaffScreen(ctx) {
     address:answers?.permanent_address,birth:answers?.date_of_birth?ctx.day(answers.date_of_birth):'',
     nationality:answers?.nationality,identity:answers?.identity_document_number,
     phone:answers?.telephone,parent:answers?.parent_contact_email,school:answers?.school,iban:answers?.iban
-   },ctx.tenant,{trigger:openAddendum,show:true});
+   },ctx.tenant,{trigger:openAddendum,show:true,saveToProfile:async(file,trigger)=>ctx.uploadPrivateDocument(person.id,file,trigger,'resident_document')});
    }catch{if(ctx.isCurrent())status('Dodatok sa nepodarilo načítať.',true);}
    finally{openAddendum.disabled=false;}
   };
@@ -741,9 +741,9 @@ export async function renderStaffScreen(ctx) {
    actions.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px;margin:0';
    const host=el('div');host.setAttribute('aria-live','polite');
    const kinds=[
-    ['zmluva','Vygenerovať zmluvu'],
+    ['zmluva','Vygenerovať ubytovaciu zmluvu'],
     ['splatkovy-kalendar','Vygenerovať splátkový kalendár'],
-    ['potvrdenie-o-ubytovani','Vygenerovať potvrdenie o pobyte'],
+    ['potvrdenie-o-ubytovani','Vygenerovať potvrdenie o ubytovaní'],
     ['ziadost-o-vratenie-depozitu','Vygenerovať žiadosť o vrátenie depozitu'],
     ['ubytovaci-poriadok','Vygenerovať ubytovací poriadok'],
     ['gdpr','Vygenerovať GDPR']
@@ -769,7 +769,8 @@ export async function renderStaffScreen(ctx) {
     documentButtons.push(action);
     if(slug==='zmluva')contractSlot.append(action);else actions.append(action);
    }
-   panel.append(title,actions,host);results.append(panel);
+   documentTopRow.append(...actions.children);
+   panel.append(host);results.append(panel);
   }
   results.append(residentPhotoView(person,false));
   if(typeof ctx.uploadPrivateDocument==='function'){
@@ -932,6 +933,7 @@ export async function renderStaffScreen(ctx) {
        uk:{heading:'Крок 5 – Договір і графік платежів',need:'Рецепція має перевірити номер договору, депозит, адміністративний збір і оренду.',provider:'Орендодавець – юридична назва',conditions:'Затверджені умови оплати',contract:'Створити робочий проєкт договору',contractReady:'✓ Проєкт договору збережено в документах студента.',contractFail:'Не вдалося підготувати чи зберегти договір.',missingRent:'Бракує нарахувань або місяців. Перевірте реєстр.',description:'Рецепція готує документи після схвалення анкети. Проєкт договору потребує затвердженого тексту.',rent:'Оренда',deposit:'Депозит',admin:'Адміністративний збір'}
       })[ctx.lang];
       async function prepareDocumentFlow(){
+       if(typeof ctx.openDocumentGenerator==='function'){documentFlow.replaceChildren(el('p','mini-note','Dokumenty pripravíš tlačidlami pod menom študenta.'));return;}
        if(documentFlowStarted||!ctx.isCurrent()||!documentFlow.isConnected)return;
        documentFlowStarted=true;
        documentFlow.append(el('h4','section-subtitle',documentWording.heading),el('p','mini-note',documentWording.description));
