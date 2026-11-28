@@ -1,3 +1,4 @@
+import {contractEnglishValues} from './contract-language.js?v=20261128-bilingual-details';
 import {providerText,officialRoomName} from './student-house-provider.js?v=20261127-official-room-names';
 const core = ['student_name', 'room_number', 'contract_number'];
 const stay = [...core, 'accommodation_from', 'accommodation_to'];
@@ -89,11 +90,14 @@ export async function fillOriginalStudentHouseContract({attachment,data,charges,
  const available=new Set(form.getFields().map(f=>f.getName().split('__')[0]));
  const workingTemplate=pdf.getPageCount()===7;
  if(!required.every(k=>available.has(k))||(!workingTemplate&&(pdf.getPageCount()!==10||!available.has('rent_12_due')||!available.has('admin_fee_total'))))throw Error('Nahraná predloha nie je pôvodná vyplniteľná zmluva Student House.');
+ const english=contractEnglishValues(values);
+ reviewWarnings.push(...english.warnings);
  const filled=[];
  for(const field of form.getFields()){
   if(!(field instanceof PDFTextField))continue;
   const key=field.getName().split('__')[0];
-  if(values[key]!==undefined&&values[key]!==null){field.setText(String(values[key]));filled.push(field);}
+  const localized=/__en(?:$|__)/.test(field.getName())?english.values:values;
+  if(localized[key]!==undefined&&localized[key]!==null){field.setText(String(localized[key]));filled.push(field);}
  }
  // A Unicode font is necessary for student names and addresses with diacritics or Cyrillic.
  const {default:fontkit}=await import('https://esm.sh/@pdf-lib/fontkit@1.1.1');

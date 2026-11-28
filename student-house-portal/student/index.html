@@ -1136,7 +1136,7 @@ function templateCard(tenant,files,kind,title,staff){
    preview.onclick=async()=>{
     preview.disabled=true;status.textContent='';
     try{
-     const {workingDocument}=await import('/student-house-portal/residence-document.js?v=20261128-draft-preview');
+     const {workingDocument}=await import('/student-house-portal/residence-document.js?v=20261128-bilingual-details');
      let attachment;
      if(kind==='rules_template'&&latest){
       const url=await fileLink(latest.id,tenant,true);
@@ -1304,7 +1304,7 @@ async function renderStudentDocumentGenerator({tenant,files,target,fixedPerson=n
     let prepared=null;
     const workingKind=kind==='resident_document'?templateKind:kind;
     const fieldsByKind={
-     contract_draft:[['provider','Údaje ubytovateľa'],['payment_terms','Schválené platobné podmienky'],['signature_place','Miesto podpisu'],['signature_date','Dátum podpisu','date']],
+     contract_draft:[['provider','Údaje ubytovateľa'],['payment_terms','Schválené platobné podmienky'],['signature_place','Miesto podpisu'],['signature_date','Dátum podpisu','date'],['nationality_en','Národnosť – anglicky (nepovinná úprava automatického prekladu)'],['address_en','Adresa – anglicky (nepovinná úprava automatického prekladu)'],['school_en','Škola – anglicky (nepovinný oficiálny názov)'],['room_type_en','Typ izby – anglicky (nepovinná úprava)']],
      gdpr_template:[['provider','Údaje prevádzkovateľa'],['notice_version','Verzia informácií o spracúvaní']],
      certificate_draft:[['provider','Údaje ubytovateľa'],['issue_date','Dátum vystavenia','date'],['certificate_fee','Poplatok podľa cenníka (EUR)','number'],['document_number','Číslo dokumentu (nepovinné)']],
      rules_template:[['signature_place','Miesto podpisu'],['signature_date','Dátum podpisu','date']],
@@ -1334,7 +1334,7 @@ async function renderStudentDocumentGenerator({tenant,files,target,fixedPerson=n
     prepare.onclick=async()=>{
      prepare.disabled=true;
      try{
-      const {workingDocument,fieldsForDocument,missingDocumentFields,mapPdfField,documentFields,fillOriginalStudentHouseContract}=await import('/student-house-portal/residence-document.js?v=20261128-draft-preview');
+      const {workingDocument,fieldsForDocument,missingDocumentFields,mapPdfField,documentFields,fillOriginalStudentHouseContract}=await import('/student-house-portal/residence-document.js?v=20261128-bilingual-details');
       const [{data:answers,error},tenancies,details,approval,currentPeople]=await Promise.all([
        db.from('resident_enquiries').select('permanent_address,date_of_birth,identity_document_number,iban,nationality,telephone,parent_contact_email,school,preferred_room_type,student_submitted_at').eq('tenant_id',tenant).eq('resident_id',person.id).maybeSingle(),
        workingKind==='contract_draft'?list('tenancies',{resident_id:person.id}):[],
@@ -2222,7 +2222,7 @@ async function renderPanel(){
        const [{data:answers,error},details,{fieldsForDocument},reviews]=await Promise.all([
         db.from('resident_enquiries').select('permanent_address,date_of_birth,identity_document_number,iban,nationality,telephone,parent_contact_email,school,preferred_room_type,student_submitted_at').eq('tenant_id',tenant).eq('resident_id',selectedId).maybeSingle(),
         list('resident_staff_details',{resident_id:selectedId}),
-        import('/student-house-portal/residence-document.js?v=20261128-draft-preview'),
+        import('/student-house-portal/residence-document.js?v=20261128-bilingual-details'),
         list('resident_enquiry_reviews',{resident_id:selectedId})
        ]);
        if(error)throw error;
