@@ -26,7 +26,7 @@ try{
  await renderStudentDocumentGenerator({tenant,files,target,fixedPerson:{id:'synthetic',full_name:'QA Student',tenant_id:tenant},selectedSlug:slug});
  };
  `});
- for(const slug of ['zmluva','gdpr','ubytovaci-poriadok','ziadost-o-vratenie-depozitu','potvrdenie-o-ubytovani']){
+ for(const slug of ['zmluva','gdpr','ziadost-o-vratenie-depozitu','potvrdenie-o-ubytovani']){
   await page.evaluate(slug=>window.openGenerator(slug),slug);
   assert.equal(await page.getByRole('button',{name:'Vygenerovať',exact:true}).isDisabled(),true);
   assert.equal(await page.getByRole('button',{name:'Uložiť do profilu',exact:true}).isDisabled(),true);

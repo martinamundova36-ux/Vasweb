@@ -1123,6 +1123,9 @@ function readableStatus(x){
 function templateCard(tenant,files,kind,title,staff){
  const card=make('div','file-item');card.append(make('h4','',title));
  const latest=files.find(x=>x.kind===kind&&x.active);
+ if(kind==='rules_template'&&tenant==='ae045243-98f0-4f22-a736-d33a92f9ba61'){
+  const original=make('a','btn-secondary','Originálne znenie pre generátor (Word)');original.href='/student-house-portal/templates/ubytovaci-poriadok-original.docx';original.download='Ubytovaci-poriadok-original.docx';card.append(original,make('p','small','Generátor vytvára celý dokument z tohto originálneho znenia a dopĺňa údaje študenta.'));
+ }
  if(latest){
   card.append(make('small','',latest.original_name));
   const btn=make('button','btn-secondary',openDocumentLabel());btn.type='button';
@@ -1274,7 +1277,7 @@ async function renderStudentDocumentGenerator({tenant,files,target,fixedPerson=n
       (kind!=='resident_document'&&f.kind===kind)||(f.kind==='resident_document'&&[slug+'.pdf',slug+'-podpisany.pdf'].includes(f.original_name))
      )).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
     const shared=templateKind&&files.filter(f=>f.active&&f.kind===templateKind).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)))[0];
-    for(const f of [...(shared?[shared]:[]),...current]){
+    for(const f of [...(shared&&slug!=='ubytovaci-poriadok'?[shared]:[]),...current]){
      const open=make('button','btn-secondary','Otvoriť · '+f.original_name);open.type='button';open.onclick=()=>void fileLink(f.id,tenant);card.append(open);
     }
     const ready=make('input');ready.type='file';ready.accept='application/pdf';
@@ -1293,6 +1296,8 @@ async function renderStudentDocumentGenerator({tenant,files,target,fixedPerson=n
      const input=make('input');input.type=type;if(type==='number'){input.min='0';input.step='0.01';}
      if(key==='provider'&&providerText(tenant)){input.value=providerText(tenant);input.readOnly=true;}
      if(key==='payment_terms'&&isStudentHouse(tenant))input.value='Podľa schváleného splátkového kalendára; podľa predloženej zmluvy administratívny poplatok, depozit a prvý nájom do troch dní od podpisu. Ďalšie nájomné vopred. VS: číslo zmluvy. Správa pre prijímateľa: meno a priezvisko. Skontrolovať splatnosti.';
+     if(workingKind==='rules_template'&&key==='signature_place')input.value='Bratislava';
+     if(workingKind==='rules_template'&&key==='signature_date')input.value=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Bratislava'}).format(new Date());
      input.oninput=()=>{prepared=null;send.disabled=true;preview.replaceChildren();};fields.set(key,input);card.append(labeled(label,input));
     }
     const preview=make('div','small');
@@ -1301,7 +1306,9 @@ async function renderStudentDocumentGenerator({tenant,files,target,fixedPerson=n
     const originalCertificate=workingKind==='certificate_draft'&&isStudentHouse(tenant);
     const originalDeposit=workingKind==='deposit_template'&&isStudentHouse(tenant);
     const requiresApprovedQuestionnaire=originalCertificate||kind==='schedule_draft';
-    const requiresOfficial=Boolean(templateKind);
+    const nativeRules=workingKind==='rules_template'&&isStudentHouse(tenant);
+    const requiresOfficial=Boolean(templateKind)&&!nativeRules;
+    if(nativeRules)card.append(make('p','small','Ubytovací poriadok sa vytvorí z úplného originálneho znenia. Údaje študenta sa doplnia z tohto profilu.'));
     const dynamicOriginal=['rules_template','gdpr_template'].includes(workingKind);
     const official=make('input');official.type='checkbox';official.disabled=true;official.checked=Boolean(shared&&requiresOfficial);
     official.onchange=()=>{prepared=null;preview.replaceChildren();};
@@ -1309,7 +1316,7 @@ async function renderStudentDocumentGenerator({tenant,files,target,fixedPerson=n
     else if(originalDeposit)card.append(make('p','small',shared?'Použije sa uložená originálna predloha žiadosti. Pred odoslaním skontroluj údaje a evidovaný depozit.':'Čaká na originálnu vyplniteľnú predlohu žiadosti o vrátenie depozitu v Správe dokumentov.'));
     else if(shared&&workingKind!=='rules_template')card.append(labeled('Použiť uloženú predlohu s PDF poľami',official));
     let previewUrl=null;
-    const language=make('select');language.append(new Option(originalContract?'Slovenčina / English (originál)':'Jazyk originálnej predlohy','original'));card.append(labeled('Jazyk dokumentu',language));
+    const language=make('select');language.append(new Option(nativeRules?'Slovenčina':originalContract?'Slovenčina / English (originál)':'Jazyk originálnej predlohy',nativeRules?'sk':'original'));card.append(labeled('Jazyk dokumentu',language));
     if(requiresOfficial&&!shared)card.append(make('p','danger','Chýba originálna vyplniteľná predloha. Náhradný text sa nevytvára.'));
     const prepare=make('button','btn-secondary','Vygenerovať');prepare.type='button';prepare.disabled=requiresOfficial&&!shared&&!workingContract;
     prepare.onclick=async()=>{
@@ -1321,10 +1328,10 @@ async function renderStudentDocumentGenerator({tenant,files,target,fixedPerson=n
        ['contract_draft','schedule_draft'].includes(workingKind)?list('tenancies',{resident_id:person.id}):[],
        ['contract_draft','deposit_template','schedule_draft'].includes(workingKind)?list('resident_staff_details',{resident_id:person.id}):[],
        requiresApprovedQuestionnaire?list('resident_enquiry_reviews',{resident_id:person.id}):[],
-       requiresOfficial?list('residents',{id:person.id}):[]
+       (requiresOfficial||nativeRules)?list('residents',{id:person.id}):[]
       ]);
       if(error)throw error;
-      const verifiedPerson=requiresOfficial?currentPeople[0]:person;
+      const verifiedPerson=(requiresOfficial||nativeRules)?currentPeople[0]:person;
       if(!verifiedPerson||!verifiedPerson.active||verifiedPerson.archived_at)throw Error('Aktívny študentský profil sa nenašiel.');
       if(requiresApprovedQuestionnaire&&(!answers?.student_submitted_at||approval[0]?.review_status!=='approved'||!(Date.parse(approval[0].requested_at)>=Date.parse(answers.student_submitted_at))))throw Error('Aktuálny osobný dotazník musí schváliť recepcia.');
       const tenancy=tenancies.find(t=>t.starts_on===verifiedPerson.accommodation_from&&t.ends_on===verifiedPerson.accommodation_to);
@@ -1355,7 +1362,10 @@ async function renderStudentDocumentGenerator({tenant,files,target,fixedPerson=n
       const missing=missingDocumentFields(workingKind,data);
       let result;
       prepared=null;
-      if(originalContract){
+      if(nativeRules){
+       const {accommodationRulesDocument}=await import('/student-house-portal/accommodation-rules.js?v=20261128-native-rules');
+       result=await accommodationRulesDocument(data);prepared=result;
+      }else if(originalContract){
        if(!attachment)throw Error('Nahraj originálnu vyplniteľnú predlohu.');
        const [charges,plans,items]=await Promise.all([list('rent_charges',{resident_id:person.id}),list('installment_plans',{resident_id:person.id}),list('installment_items')]);
        result=await fillOriginalStudentHouseContract({attachment,data,charges,plans,items,person:verifiedPerson,slug,draft:workingContract});prepared=result;
@@ -1394,7 +1404,7 @@ async function renderStudentDocumentGenerator({tenant,files,target,fixedPerson=n
       const download=make('a','btn-secondary','Stiahnuť');download.href=previewUrl;download.download=result.name;
       send.disabled=workingContract||!prepared;
       preview.replaceChildren(open,download);preview.scrollIntoView({block:'center',behavior:'smooth'});
-      state.textContent=workingContract?'Pracovný náhľad je pripravený na kontrolu. '+(result.reviewWarnings||[]).join(' '):missing.length?'Doplň pred schválením: '+missing.join(', '):official.checked?'Vyplnená predloha je pripravená na kontrolu.':'Pracovný vzor je pripravený na kontrolu.';
+      state.textContent=nativeRules?'✓ Ubytovací poriadok je vygenerovaný z originálneho znenia s údajmi študenta.':workingContract?'Pracovný náhľad je pripravený na kontrolu. '+(result.reviewWarnings||[]).join(' '):missing.length?'Doplň pred schválením: '+missing.join(', '):official.checked?'Vyplnená predloha je pripravená na kontrolu.':'Pracovný vzor je pripravený na kontrolu.';
      }catch(error){state.textContent=error.message||'Predlohu sa nepodarilo vyplniť.';}
      finally{prepare.disabled=requiresOfficial&&!shared&&!workingContract;}
     };

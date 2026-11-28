@@ -22,6 +22,9 @@ jobs:
       - name: Check profile controls, preservation, reviews and payment calculations
         run: |
           node scripts/build-student-house-entries.mjs --check
+          curl -fsS https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/tinos/Tinos-Regular.ttf -o /tmp/Tinos-Regular.ttf
+          curl -fsS https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/tinos/Tinos-Bold.ttf -o /tmp/Tinos-Bold.ttf
+          node tests/accommodation-rules.test.mjs
           node tests/profile-document-controls.test.mjs
           node tests/document-review.test.mjs
           node tests/document-workflow.test.mjs

@@ -15,13 +15,17 @@ const selector=(rows,key,label)=>{const e=make('select');rows.forEach(r=>e.appen
 const render=new Function('provider','document','Option','Event','member','isStaff','make','labeled','selector','list','fileLink',generator+';return renderStudentDocumentGenerator;')(provider,document,Option,Event,{tenant_id:tenant},()=>true,make,labeled,selector,async()=>{throw Error('Unscoped read');},()=>{});
 const person={id:'synthetic',full_name:'QA Student',tenant_id:tenant};
 await render({tenant,files:[],target});assert.equal(target.childElementCount,0,'No generator outside a fixed profile');
-for(const slug of ['zmluva','gdpr','ubytovaci-poriadok','ziadost-o-vratenie-depozitu','potvrdenie-o-ubytovani']){
+for(const slug of ['zmluva','gdpr','ziadost-o-vratenie-depozitu','potvrdenie-o-ubytovani']){
  await render({tenant,files:[],target,fixedPerson:person,selectedSlug:slug});
  const buttons=[...target.querySelectorAll('button')];
  assert.equal(buttons.find(b=>b.textContent==='Vygenerovať').disabled,true,slug+' requires original');
  assert.equal(buttons.find(b=>b.textContent==='Uložiť do profilu').disabled,true);
  assert.equal(target.querySelectorAll('select').length,1,'Only language, no student selector');
 }
+await render({tenant,files:[],target,fixedPerson:person,selectedSlug:'ubytovaci-poriadok'});
+assert.equal([...target.querySelectorAll('button')].find(b=>b.textContent==='Vygenerovať').disabled,false,'Rules render from original source without any PDF template');
+assert.equal(target.querySelector('select').value,'sk');
+assert.equal(target.querySelector('input[type=date]').value.length,10);
 await render({tenant,files:[],target,fixedPerson:person,selectedSlug:'splatkovy-kalendar'});
 assert.equal([...target.querySelectorAll('button')].find(b=>b.textContent==='Vygenerovať').disabled,false);
 await render({tenant,files:[{id:'synthetic-template',kind:'gdpr_template',active:true,original_name:'original.pdf'}],target,fixedPerson:person,selectedSlug:'gdpr'});
@@ -29,7 +33,7 @@ assert.equal([...target.querySelectorAll('button')].find(b=>b.textContent==='Vyg
 assert.equal([...target.querySelectorAll('button')].find(b=>b.textContent==='Uložiť do profilu').disabled,true);
 assert.ok(!html.includes('if(staff)await renderStudentDocumentGenerator'));
 assert.ok(!readFileSync('student-house-portal/imported-register.js','utf8').includes('attachAccommodationAddendum'),'Excel must not expose a duplicate generator');
-console.log('PASS: fixed-profile scope, missing originals block all 5 document types, language selector, schedule entry and save guard.');
+console.log('PASS: fixed-profile scope, missing originals block all 4 PDF-template document types, language selector, schedule entry and save guard.');
 // The adapter must leave the approved addendum and all dependencies byte-identical.
 import {execFileSync} from 'node:child_process';
 for(const [file,sha] of [['accommodation-addendum.js','f8dda0c260a9af6d212a4d099f87d2611d302d85'],['installment-document.js','8caf85cbe740fba350786ca183f87431daaee772'],['excel.js','89cf28d69e45f36e21c765a7c40701aee5e01004'],['ledger.js','f78640027b46671632bb1abe7ea129b08bcc6803']])assert.equal(execFileSync('git',['hash-object','student-house-portal/'+file],{encoding:'utf8'}).trim(),sha);
