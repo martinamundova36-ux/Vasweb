@@ -721,8 +721,61 @@ export async function renderStaffScreen(ctx) {
    ru:{months:'Срок проживания',monthWord:'месяцев',roomType:'Тип назначенной комнаты'},
    uk:{months:'Тривалість проживання',monthWord:'місяців',roomType:'Тип призначеної кімнати'}
   })[ctx.lang]||{months:'Dĺžka pobytu',monthWord:'mesiacov',roomType:'Typ pridelenej izby'};
-  filters.hidden=true;count.hidden=true;results.className='staff-profile';results.replaceChildren(button(w.back,()=>{if(questionnaireMode){ctx.refresh();return;}filters.hidden=false;count.hidden=false;results.className='staff-directory';paint();}));
-  results.append(el('h3','',person.full_name));
+  filters.hidden=true;count.hidden=true;results.className='staff-profile';results.replaceChildren(button(questionnaireMode?'Späť na dotazníky':w.back,()=>{if(questionnaireMode){ctx.refresh();return;}filters.hidden=false;count.hidden=false;results.className='staff-directory';paint();}));
+  results.append(el('h3','',questionnaireMode?'Osobný dotazník / Personal questionnaire':person.full_name));
+  async function loadQuestionnaireData(){
+    const [answers,stays,staff,excel,review]=await Promise.all([
+     ctx.db.from('resident_enquiries').select('*').eq('tenant_id',ctx.tenant).eq('resident_id',person.id).maybeSingle(),
+     ctx.db.from('tenancies').select('rent,starts_on,ends_on').eq('tenant_id',ctx.tenant).eq('resident_id',person.id),
+     ctx.db.from('resident_staff_details').select('actual_arrival_on,nationality').eq('tenant_id',ctx.tenant).eq('resident_id',person.id).maybeSingle(),
+     excelDetails,
+     ctx.db.from('resident_enquiry_reviews').select('review_status').eq('tenant_id',ctx.tenant).eq('resident_id',person.id).maybeSingle()
+    ]);
+    if(answers.error||stays.error||staff.error||review.error)throw Error('questionnaire_data_unavailable');
+    if(!answers.data)throw Error('questionnaire_missing');
+    const q=answers.data;
+    const rent=(stays.data||[]).find(s=>s.starts_on===person.accommodation_from)?.rent??excel?.monthly;
+    const prefer=(a,b)=>a!==null&&a!==undefined&&a!==''?a:b;
+    const data={source:'resident',name:person.full_name,email:person.email,
+     birth:prefer(q.date_of_birth,excel?.birth),nationality:prefer(q.nationality,prefer(staff.data?.nationality,excel?.nationality)),
+     gender:prefer(q.gender,excel?.gender),identity:prefer(q.identity_document_number,excel?.identity),address:prefer(q.permanent_address,excel?.address),
+     telephone:prefer(q.telephone,excel?.telephone),parent:prefer(q.parent_contact_email,excel?.parent),school:prefer(q.school,excel?.school),iban:prefer(q.iban,excel?.iban),
+     preference:q.preferred_room_type?displayRoomType(q.preferred_room_type,ctx.lang):'',roomType:excelRoomType||assignedRoom?.category||excel?.roomType,room:person.verified_room_number||excel?.room,
+     contract:person.verified_contract_number||excel?.contractNumber,from:person.accommodation_from,to:currentEnd,months,
+     expectedArrival:q.preferred_from,actualArrival:staff.data?.actual_arrival_on||excel?.actualArrival,rent,refrigerator:q.own_refrigerator};
+    return data;
+  }
+  const questionnairePdf=button('Stiahnuť dotazník PDF',()=>void outputQuestionnaire(false));
+  const questionnairePrint=button('Vytlačiť dotazník',()=>void outputQuestionnaire(true));
+  async function outputQuestionnaire(print){
+   if(!ctx.isCurrent()||questionnairePdf.disabled||questionnairePrint.disabled)return;
+   let preview=null;
+   if(print){
+    preview=window.open('about:blank','_blank');
+    if(!preview){status('Povoľ vyskakovacie okná pre tlač dotazníka alebo použi Stiahnuť dotazník PDF.',true);return;}
+    preview.opener=null;preview.document.title='Príprava dotazníka';preview.document.body.textContent='Pripravujem PDF na tlač…';
+   }
+   questionnairePdf.disabled=true;questionnairePrint.disabled=true;
+   try{
+    const data=await loadQuestionnaireData();
+    let photo=null;const record=residentPhoto(person);
+    const {downloadQuestionnaire,buildQuestionnairePdf}=await import('./questionnaire-document.js?v=20261128-2');
+    if(!ctx.isCurrent()||!questionnairePdf.isConnected){preview?.close();return;}
+    if(print){
+     const file=await buildQuestionnairePdf(data,photo);
+     if(!ctx.isCurrent()||!questionnairePrint.isConnected||preview.closed){preview.close();return;}
+     const url=URL.createObjectURL(file);preview.location.replace(url);
+     const timer=setInterval(()=>{if(preview.closed){clearInterval(timer);URL.revokeObjectURL(url);}},1500);
+     setTimeout(()=>{clearInterval(timer);URL.revokeObjectURL(url);},1800000);
+     status('PDF je otvorené. V prehliadači PDF vyber ikonu tlačiarne.');
+    }else await downloadQuestionnaire(data,photo);
+   }catch(error){preview?.close();if(ctx.isCurrent())status(error?.message==='questionnaire_missing'?'Dotazník ešte nie je uložený.':'PDF dotazníka sa nepodarilo vytvoriť. Skontroluj údaje a fotografiu.',true);}
+   finally{questionnairePdf.disabled=false;questionnairePrint.disabled=false;}
+  }
+  const questionnaireActions=el('div','staff-actions');questionnaireActions.append(questionnairePdf,questionnairePrint);
+  if(questionnaireMode){
+   results.append(questionnaireActions,residentPhotoView(person,false));
+  }else{
   const addendumHost=el('div','staff-actions');
   const openAddendum=button('Vygenerovať dodatok',()=>{});
   addendumHost.append(openAddendum);
@@ -801,53 +854,7 @@ export async function renderStaffScreen(ctx) {
    documentTopRow.append(...actions.children);
    panel.append(host);results.append(panel);
   }
-  const questionnairePdf=button('Stiahnuť dotazník PDF',()=>void outputQuestionnaire(false));
-  const questionnairePrint=button('Vytlačiť dotazník',()=>void outputQuestionnaire(true));
-  async function outputQuestionnaire(print){
-   if(!ctx.isCurrent()||questionnairePdf.disabled||questionnairePrint.disabled)return;
-   let preview=null;
-   if(print){
-    preview=window.open('about:blank','_blank');
-    if(!preview){status('Povoľ vyskakovacie okná pre tlač dotazníka alebo použi Stiahnuť dotazník PDF.',true);return;}
-    preview.opener=null;preview.document.title='Príprava dotazníka';preview.document.body.textContent='Pripravujem PDF na tlač…';
-   }
-   questionnairePdf.disabled=true;questionnairePrint.disabled=true;
-   try{
-    const [answers,stays,staff,excel,review]=await Promise.all([
-     ctx.db.from('resident_enquiries').select('*').eq('tenant_id',ctx.tenant).eq('resident_id',person.id).maybeSingle(),
-     ctx.db.from('tenancies').select('rent,starts_on,ends_on').eq('tenant_id',ctx.tenant).eq('resident_id',person.id),
-     ctx.db.from('resident_staff_details').select('actual_arrival_on,nationality').eq('tenant_id',ctx.tenant).eq('resident_id',person.id).maybeSingle(),
-     excelDetails,
-     ctx.db.from('resident_enquiry_reviews').select('review_status').eq('tenant_id',ctx.tenant).eq('resident_id',person.id).maybeSingle()
-    ]);
-    if(answers.error||stays.error||staff.error||review.error)throw Error('questionnaire_data_unavailable');
-    if(!answers.data)throw Error('questionnaire_missing');
-    const q=answers.data;
-    const rent=(stays.data||[]).find(s=>s.starts_on===person.accommodation_from)?.rent??excel?.monthly;
-    const prefer=(a,b)=>a!==null&&a!==undefined&&a!==''?a:b;
-    let photo=null;const record=residentPhoto(person);
-    if(record){const url=await signedPhotoUrl(record);if(!url)throw Error('photo_unavailable');const response=await fetch(url,{cache:'no-store',referrerPolicy:'no-referrer'});if(!response.ok)throw Error('photo_unavailable');const bytes=await response.arrayBuffer();photo={bytes,type:new Uint8Array(bytes)[0]===137?'image/png':'image/jpeg'};}
-    const {downloadQuestionnaire,buildQuestionnairePdf}=await import('./questionnaire-document.js?v=20261128-2');
-    if(!ctx.isCurrent()||!questionnairePdf.isConnected){preview?.close();return;}
-    const data={source:'resident',name:person.full_name,email:person.email,
-     birth:prefer(q.date_of_birth,excel?.birth),nationality:prefer(q.nationality,prefer(staff.data?.nationality,excel?.nationality)),
-     gender:prefer(q.gender,excel?.gender),identity:prefer(q.identity_document_number,excel?.identity),address:prefer(q.permanent_address,excel?.address),
-     telephone:prefer(q.telephone,excel?.telephone),parent:prefer(q.parent_contact_email,excel?.parent),school:prefer(q.school,excel?.school),iban:prefer(q.iban,excel?.iban),
-     preference:q.preferred_room_type?displayRoomType(q.preferred_room_type,ctx.lang):'',roomType:excelRoomType||assignedRoom?.category||excel?.roomType,room:person.verified_room_number||excel?.room,
-     contract:person.verified_contract_number||excel?.contractNumber,from:person.accommodation_from,to:currentEnd,months,
-     expectedArrival:q.preferred_from,actualArrival:staff.data?.actual_arrival_on||excel?.actualArrival,rent,refrigerator:q.own_refrigerator};
-    if(print){
-     const file=await buildQuestionnairePdf(data,photo);
-     if(!ctx.isCurrent()||!questionnairePrint.isConnected||preview.closed){preview.close();return;}
-     const url=URL.createObjectURL(file);preview.location.replace(url);
-     const timer=setInterval(()=>{if(preview.closed){clearInterval(timer);URL.revokeObjectURL(url);}},1500);
-     setTimeout(()=>{clearInterval(timer);URL.revokeObjectURL(url);},1800000);
-     status('PDF je otvorené. V prehliadači PDF vyber ikonu tlačiarne.');
-    }else await downloadQuestionnaire(data,photo);
-   }catch(error){preview?.close();if(ctx.isCurrent())status(error?.message==='questionnaire_missing'?'Dotazník ešte nie je uložený.':'PDF dotazníka sa nepodarilo vytvoriť. Skontroluj údaje a fotografiu.',true);}
-   finally{questionnairePdf.disabled=false;questionnairePrint.disabled=false;}
-  }
-  if(documentTopRow.isConnected)documentTopRow.append(questionnairePdf,questionnairePrint);else results.append(questionnairePdf,questionnairePrint);
+  if(documentTopRow.isConnected)documentTopRow.append(questionnairePdf,questionnairePrint);else results.append(questionnaireActions);
   results.append(residentPhotoView(person,false));
   if(typeof ctx.uploadPrivateDocument==='function'){
    const title=({sk:'Nahrať profilovú fotografiu',en:'Upload profile photo',ru:'Загрузить фото профиля',uk:'Завантажити фото профілю'})[ctx.lang]||'Nahrať profilovú fotografiu';
@@ -947,11 +954,12 @@ export async function renderStaffScreen(ctx) {
     arrivalInput.value=data.actual_arrival_on||'';arrivalNotice.textContent=arrivalWords[3]+(arrivalInput.value?' · '+ctx.day(arrivalInput.value):' · '+arrivalWords[1]);arrivalNotice.classList.add('staff-approval-success');
    }catch{arrivalNotice.textContent=arrivalWords[4];arrivalNotice.classList.remove('staff-approval-success');}finally{arrivalSave.disabled=false;}
   });
+  }
   const enquiryTitle=({sk:'Osobný dotazník študenta',en:'Student personal questionnaire',ru:'Анкета студента',uk:'Анкета студента'})[ctx.lang]||'Osobný dotazník študenta';
   const enquiryBox=el('section','data-card');
   enquiryBox.append(el('h4','section-subtitle',enquiryTitle));
   results.append(enquiryBox);
-  if(questionnaireMode)enquiryBox.scrollIntoView?.({block:'start',behavior:'auto'});
+  if(questionnaireMode)results.scrollIntoView?.({block:'start',behavior:'auto'});
   try{
    const {data:enquiry,error:enquiryError}=await ctx.db.from('resident_enquiries').select('*')
      .eq('tenant_id',ctx.tenant).eq('resident_id',person.id).maybeSingle();
@@ -983,7 +991,24 @@ export async function renderStaffScreen(ctx) {
      ru:'Даты проживания, срок и назначенная комната берутся из подтверждённой записи выше; студент не заполняет их повторно.',
      uk:'Дати проживання, тривалість і призначена кімната беруться з підтвердженого запису вище; студент не заповнює їх повторно.'
     })[ctx.lang]);
-    enquiryBox.append(dataList,sourceNotice);
+    if(questionnaireMode){
+     const {questionnaireSections}=await import('./questionnaire-document.js?v=20261128-2');
+     const data=await loadQuestionnaireData();
+     if(!ctx.isCurrent()||!enquiryBox.isConnected)return;
+     const sheet=el('article','questionnaire-sheet');sheet.style.cssText='background:white;color:#142b4d;border:1px solid #c7d4e3;border-radius:8px;padding:clamp(10px,2vw,24px);margin:12px 0';
+     sheet.append(el('h3','','STUDENT HOUSE BRATISLAVA'),el('p','small','OSOBNÝ DOTAZNÍK / PERSONAL QUESTIONNAIRE · DÔVERNÉ / CONFIDENTIAL'));
+     for(const [heading,rows] of questionnaireSections(data)){
+      const title=el('h4','',heading);title.style.cssText='background:#142b4d;color:white;padding:9px;margin:14px 0 0;border-radius:4px';
+      const grid=el('dl','');grid.style.cssText='margin:0';
+      for(const [name,value] of rows){
+       const row=el('div','');row.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;border-bottom:1px solid #dbe2eb;padding:8px 4px;overflow-wrap:anywhere';
+       const label=el('dt','',name);label.style.cssText='font-size:13px;font-weight:600';
+       const val=el('dd','',value===null||value===undefined||value===''?'—':String(value));val.style.cssText='margin:0;font-size:14px';
+       row.append(label,val);grid.append(row);
+      }sheet.append(title,grid);
+     }
+     enquiryBox.append(sheet);
+    }else enquiryBox.append(dataList,sourceNotice);
 
     enquiryBox.append(reviewHint);
 
@@ -1024,6 +1049,7 @@ export async function renderStaffScreen(ctx) {
        uk:{heading:'Крок 5 – Договір і графік платежів',need:'Рецепція має перевірити номер договору, депозит, адміністративний збір і оренду.',provider:'Орендодавець – юридична назва',conditions:'Затверджені умови оплати',contract:'Створити робочий проєкт договору',contractReady:'✓ Проєкт договору збережено в документах студента.',contractFail:'Не вдалося підготувати чи зберегти договір.',missingRent:'Бракує нарахувань або місяців. Перевірте реєстр.',description:'Рецепція готує документи після схвалення анкети. Проєкт договору потребує затвердженого тексту.',rent:'Оренда',deposit:'Депозит',admin:'Адміністративний збір'}
       })[ctx.lang];
       async function prepareDocumentFlow(){
+       if(questionnaireMode)return;
        if(typeof ctx.openDocumentGenerator==='function'){documentFlow.replaceChildren(el('p','mini-note','Dokumenty pripravíš tlačidlami pod menom študenta.'));return;}
        if(documentFlowStarted||!ctx.isCurrent()||!documentFlow.isConnected)return;
        documentFlowStarted=true;
@@ -1217,6 +1243,7 @@ export async function renderStaffScreen(ctx) {
 
    }
   }catch(error){if(ctx.isCurrent())enquiryBox.append(el('p','danger',w.failed));}
+  if(questionnaireMode)return;
   results.append(el('h4','section-subtitle','Dokumenty a fotografia študenta'));
   const filesRoot=el('div','data-list', '…');results.append(filesRoot);
   let loadVersion=0;
