@@ -682,6 +682,7 @@ export async function renderStaffScreen(ctx) {
  }
  async function profile(person){
   if(!ctx.isCurrent())return;
+  let reloadDocuments=()=>{};
   const [roomCatalog,excelRoomType]=await Promise.all([ctx.list('rooms').catch(()=>[]),ctx.importedRoomType?.(person.id)]);
   if(!ctx.isCurrent())return;
   const assignedRoom=roomCatalog.find(x=>String(x.name||'').trim()===String(person.verified_room_number||'').trim());
@@ -763,7 +764,7 @@ export async function renderStaffScreen(ctx) {
      activeSlug=slug;action.setAttribute('aria-expanded','true');
      const target=el('div','');target.textContent='Načítavam dokument…';host.append(target);
      try{
-      await ctx.openDocumentGenerator(person,target,slug);
+      await ctx.openDocumentGenerator(person,target,slug,()=>reloadDocuments());
      }catch(error){if(target.isConnected)target.textContent='Dokument sa nepodarilo načítať. Zatvor a znovu otvor sekciu.';}
     };
     documentButtons.push(action);
@@ -806,7 +807,7 @@ export async function renderStaffScreen(ctx) {
   const missingVerified=({sk:'Recepcia ešte nepotvrdila',en:'Not yet verified by reception',ru:'Ещё не подтверждено',uk:'Ще не підтверджено'})[ctx.lang];
   staffFacts.append(el('h4','section-subtitle',verifiedTitle));
   results.append(staffFacts);
-  const excelDetails=import('./imported-register.js?v=20261128-profile-documents').then(async ({listImportedStudents})=>{
+  const excelDetails=import('./imported-register.js?v=20261128-profile-sync').then(async ({listImportedStudents})=>{
      const entries=await listImportedStudents(ctx.db,ctx.tenant,[person],{includeVerified:true});
      const matches=entries.filter(entry=>entry.linked&&entry.from===person.accommodation_from);
      return matches.length===1?matches[0]:null;
@@ -814,7 +815,7 @@ export async function renderStaffScreen(ctx) {
   try{
    const [{data:record,error},{data:stays,error:stayError},excel]=await Promise.all([
     ctx.db.from('resident_staff_details')
-     .select('room_code,deposit_eur,administration_fee_eur')
+     .select('room_code,deposit_eur,administration_fee_eur,refrigerator_fee_eur,verification_fee_eur,nationality')
      .eq('tenant_id',ctx.tenant).eq('resident_id',person.id).maybeSingle(),
     ctx.db.from('tenancies').select('rent,starts_on').eq('tenant_id',ctx.tenant).eq('resident_id',person.id),
     excelDetails
@@ -838,7 +839,21 @@ export async function renderStaffScreen(ctx) {
     const paymentLabel=({sk:'Úhrada podľa Excelu',en:'Payment in Excel',ru:'Оплата по Excel',uk:'Оплата за Excel'})[ctx.lang];
     report.append(field(paymentLabel,excel.paymentStatus));
    }
+   report.append(field('Poplatok za chladničku',toMoney(record?.refrigerator_fee_eur??excel?.refrigeratorFee)),field('Overovací poplatok',toMoney(record?.verification_fee_eur??excel?.verificationFee)));
    staffFacts.append(report);
+   if(excel){
+    const imported=el('section','data-card');
+    imported.append(el('h4','section-subtitle','Údaje z Excel evidencie'),el('p','small','Prepojený záznam – údaje z evidencie, nie potvrdenie odoslania dotazníka.'));
+    const summary=el('dl','identity-fields');
+    for(const [label,value] of [['Meno a priezvisko',excel.name],['E-mail',excel.email],['Izba',excel.room],['Typ izby',excel.roomType],['Číslo zmluvy / kód izby',excel.contractNumber],['Ubytovanie od',excel.from],['Ubytovanie do',excel.to],['Skutočný príchod',excel.actualArrival],['Národnosť',excel.nationality],['Pohlavie',excel.gender],['Telefón',excel.telephone],['Dátum narodenia',excel.birth],['Trvalé bydlisko',excel.address],['Číslo dokladu',excel.identity],['Kontakt rodiča',excel.parent],['Vysoká škola',excel.school],['IBAN',excel.iban],['Dodatočná chladnička',excel.refrigerator],['Stav dotazníka',excel.questionnaireStatus],['Stav dokumentov',excel.documentStatus],['Dodatok č.',excel.addendumNumber],['Dodatok od',excel.addendumFrom],['Dodatok do',excel.addendumTo],['Nájom podľa dodatku',excel.addendumRent],['Interné poznámky',excel.notes]])if(value!=null&&value!=='')summary.append(field(label,value));
+    imported.append(summary);
+    if(excel.excelMonths?.length){
+     const monthList=el('dl','identity-fields');for(const [month,value] of excel.excelMonths)monthList.append(field(month.slice(5)+'/'+month.slice(0,4),value));
+     imported.append(el('h4','section-subtitle','Mesačné hodnoty z Excelu'),el('p','small','Pôvodné hodnoty evidencie; nejde automaticky o potvrdené bankové úhrady.'),monthList);
+    }
+    staffFacts.append(imported);
+   }else staffFacts.append(el('p','mini-note','Jednoznačný záznam z Excelu sa nepodarilo priradiť.'));
+
    if(typeof ctx.openRooms==='function')staffFacts.append(button(labels[6],()=>ctx.openRooms(person.verified_room_number,person.accommodation_from)));
   }catch{if(ctx.isCurrent())staffFacts.append(el('p','danger',w.fileFailed));}
   const arrivalWords=({sk:['Skutočný príchod','Zatiaľ nepotvrdený','Uložiť skutočný príchod','✓ Skutočný príchod uložený','Dátum sa nepodarilo načítať alebo uložiť.'],en:['Actual arrival','Not yet confirmed','Save actual arrival','✓ Actual arrival saved','Unable to load or save date.'],ru:['Фактический заезд','Не подтверждён','Сохранить дату заезда','✓ Дата заезда сохранена','Не удалось загрузить или сохранить дату.'],uk:['Фактичне прибуття','Не підтверджено','Зберегти дату прибуття','✓ Дату прибуття збережено','Не вдалося завантажити або зберегти дату.']})[ctx.lang];
@@ -886,7 +901,9 @@ export async function renderStaffScreen(ctx) {
       ['IBAN',enquiry.iban]
     ];
     const dataList=el('dl','identity-fields');
-    for(const [name,value] of values)dataList.append(field(name,value||'—'));
+    const excel=await excelDetails;
+    const fallbacks=[excel?.address,excel?.birth,excel?.nationality,excel?.gender,null,excel?.identity,excel?.telephone,excel?.parent,excel?.school,excel?.iban];
+    values.forEach(([name,value],i)=>dataList.append(field(name,value&&value!=='—'?value:fallbacks[i]?String(fallbacks[i])+' (Excel)':'—')));
     const reviewHint=el('p','mini-note',({sk:'Údaje od študenta čakajú na kontrolu recepcie.',en:'Student-submitted information awaits reception review.',ru:'Данные студента ожидают проверки на ресепшене.',uk:'Дані студента очікують перевірки на рецепції.'})[ctx.lang]);
     const sourceNotice=el('p','small',({
      sk:'Dátumy ubytovania, dĺžka pobytu a pridelená izba sú automaticky prevzaté zo schválenej evidencie vyššie; študent ich v dotazníku nevypĺňa.',
@@ -1083,7 +1100,8 @@ export async function renderStaffScreen(ctx) {
          const missing=required.filter(k=>!answers?.[k]);
          if(typeof answers?.own_refrigerator!=='boolean')missing.push('own_refrigerator');
          if(missing.length){
-          fail(({sk:'Študent musí doplniť povinné údaje v dotazníku.',en:'The student must complete the required questionnaire fields.',ru:'Студент должен заполнить обязательные поля анкеты.',uk:'Студент має заповнити обов’язкові поля анкети.'})[ctx.lang]);return;
+          const names={gender:'pohlavie',permanent_address:'trvalá adresa',date_of_birth:'dátum narodenia',nationality:'národnosť',identity_document_number:'číslo dokladu',telephone:'telefón',school:'škola',own_refrigerator:'vlastná chladnička (áno/nie)'};
+          fail(ctx.lang==='sk'?'Chýbajú povinné údaje: '+missing.map(k=>names[k]||k).join(', '):'Missing questionnaire fields: '+missing.join(', '));return;
          }
          if(!answers?.student_submitted_at||!portrait.data?.length){
          fail(({
@@ -1111,20 +1129,28 @@ export async function renderStaffScreen(ctx) {
 
    }
   }catch(error){if(ctx.isCurrent())enquiryBox.append(el('p','danger',w.failed));}
-  results.append(el('h4','section-subtitle',w.files));
+  results.append(el('h4','section-subtitle','Dokumenty a fotografia študenta'));
   const filesRoot=el('div','data-list', '…');results.append(filesRoot);
+  let loadVersion=0;
+  reloadDocuments=async()=>{
+  const run=++loadVersion;
   try{
-   const [assigned,legacy,rules,gdpr]=await Promise.all([
+   const responses=await Promise.allSettled([
     ctx.list('residence_portal_files',{resident_id:person.id,active:true}),
     person.user_id?ctx.list('residence_portal_files',{user_id:person.user_id,active:true}):Promise.resolve([]),
     ctx.list('residence_portal_files',{kind:'rules_template',active:true}),
     ctx.list('residence_portal_files',{kind:'gdpr_template',active:true})
    ]);
-   if(!ctx.isCurrent()||!filesRoot.isConnected)return;
-   const files=residentFiles([...new Map([...assigned,...legacy].map(f=>[f.id,f])).values()],person)
+   if(!ctx.isCurrent()||!filesRoot.isConnected||run!==loadVersion)return;
+   const [assigned,legacy,rules,gdpr]=responses.map(r=>r.status==='fulfilled'&&Array.isArray(r.value)?r.value:[]);
+   const files=residentFiles([...new Map([...assigned,...legacy].map(f=>[f.id,f])).values()],{...person,tenant_id:ctx.tenant})
     .sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
    filesRoot.replaceChildren();
+   if(responses.some(r=>r.status==='rejected'))filesRoot.append(el('p','mini-note','Niektoré dokumenty sa nepodarilo načítať. Dostupné dokumenty sú zobrazené nižšie.'));
    const groups=[
+    ['Ubytovací poriadok – SK',f=>f.kind==='resident_document'&&f.original_name==='ubytovaci-poriadok.pdf'],
+    ['Ubytovací poriadok – EN',f=>f.kind==='resident_document'&&f.original_name==='ubytovaci-poriadok-en.pdf'],
+    ['GDPR',f=>f.kind==='resident_document'&&f.original_name==='gdpr.pdf'],
     ['Ubytovacia zmluva',f=>f.kind==='contract_draft'],
     ['Splátkový kalendár',f=>f.kind==='schedule_draft'||(f.kind==='resident_document'&&f.original_name==='splatkovy-kalendar.pdf')],
     ['Potvrdenie o ubytovaní',f=>f.kind==='certificate_draft'],
@@ -1135,10 +1161,7 @@ export async function renderStaffScreen(ctx) {
     if(selected.length)for(const file of selected)filesRoot.append(documentCard(file,title));
     else filesRoot.append(el('p','mini-note',title+': '+w.missing));
    }
-   for(const [title,templates] of [['Ubytovací poriadok',rules],['GDPR',gdpr]]){
-    const latest=templates.sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)))[0];
-    filesRoot.append(latest?documentCard(latest,title):el('p','mini-note',title+': '+w.missing));
-   }
+   // Shared originals are not personal documents. Never substitute them for an individual PDF.
    if(typeof ctx.uploadPrivateDocument==='function'){
     const form=el('form','staff-form'),kind=el('select'),input=el('input'),submit=el('button','','Pridať do dokumentov študenta');
     kind.setAttribute('aria-label','Typ dokumentu');input.type='file';input.required=true;input.accept='application/pdf';input.setAttribute('aria-label','PDF dokument');submit.type='submit';
@@ -1151,7 +1174,7 @@ export async function renderStaffScreen(ctx) {
      const refund=kind.value==='refund';
      const file=refund?new File([original],'ziadost-o-vratenie-depozitu.pdf',{type:original.type}):original;
      if(await ctx.uploadPrivateDocument(person.id,file,submit,refund?'resident_document':kind.value)){
-      const result=el('p','mini-note','✓ Dokument je pridaný do profilu študenta.');form.after(result);input.value='';
+      input.value='';await reloadDocuments();
      }
     });
    }
@@ -1160,7 +1183,9 @@ export async function renderStaffScreen(ctx) {
     for(const file of items)filesRoot.append(documentCard(file,title));
    }
    for(const file of files.filter(f=>f.kind==='resident_document'&&!groups.some(([,matches])=>matches(f))))filesRoot.append(documentCard(file,f.kind==='contract_draft'?(ctx.lang==='en'?'Resident contract':'Ubytovacia zmluva'):w.private));
-  }catch{if(ctx.isCurrent())filesRoot.replaceChildren(el('p','danger',w.fileFailed));}
+  }catch(error){if(ctx.isCurrent()&&filesRoot.isConnected&&run===loadVersion){console.error('resident_document_list_failed',error?.name||'Error');filesRoot.append(el('p','danger',w.fileFailed));}}
+  };
+  await reloadDocuments();
  }
  function documentCard(file,title){
   const card=el('article','data-card');card.append(el('strong','',title),el('p','small',file.original_name+' · '+ctx.day(file.created_at)));

@@ -137,7 +137,8 @@ export async function listImportedStudents(db,tenant,profiles,{includeVerified=f
     const edit=edits.get(sheet.sheet_order+':'+row+':'+(i+1));
     return String((edit?edit.value:values[i])??'').trim();
    };
-   const get=label=>cell(header.findIndex(value=>normalized(value)===label));
+   const fullHeader=importHeaders(sheet);
+   const get=label=>{const index=fullHeader.findIndex(value=>normalized(value)===normalized(label));return index<0?'':cell(index);};
    const [first,last,room,email]=columns.map(cell);
    const name=first+' '+last;
    if(!first||!last||!/^\d/.test(room)||/\b(personál|personal|staff|recepcia|zamestnanec)\b/i.test(name))continue;
@@ -155,6 +156,11 @@ export async function listImportedStudents(db,tenant,profiles,{includeVerified=f
    entry.deposit??=amountOf(get('depozit'));
    entry.administrationFee??=amountOf(get('admin. poplatok'));
    entry.paymentStatus||=get('stav platby')||get('uhradené')||get('zaplatené');
+   for(const [key,labels] of Object.entries({nationality:['národnosť'],gender:['pohlavie'],telephone:['tel.č.','telefón'],birth:['dátum narodenia'],address:['trvalé bydlisko'],identity:['číslo OP alebo pasu'],parent:['kontakt rodiča'],school:['vysoká škola'],iban:['IBAN študenta'],notes:['interné poznámky recepcie'],documentStatus:['stav dokumentov'],questionnaireStatus:['stav dotazníka'],refrigerator:['dodatočná chladnička']})){
+    entry[key]||=labels.map(get).find(Boolean)||'';
+   }
+   entry.refrigeratorFee??=amountOf(get('poplatok chladnička'));
+   entry.verificationFee??=amountOf(get('overovací poplatok'));
    header.forEach((label,i)=>{
     const month=monthFor(label),value=cell(i);
     if(month&&value&&!entry.months.has(month))entry.months.set(month,value);
@@ -176,7 +182,7 @@ export async function listImportedStudents(db,tenant,profiles,{includeVerified=f
    }
   }
   const missingFees=deposit===null?['Depozit']:[];
-  return {...entry,monthly,deposit,items,missingFees};
+  return {...entry,monthly,deposit,items,missingFees,excelMonths:[...months.entries()].sort(([a],[b])=>a.localeCompare(b))};
  }).sort((a,b)=>a.name.localeCompare(b.name,'sk')||a.room.localeCompare(b.room,'sk'));
 }
 
