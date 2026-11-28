@@ -1409,7 +1409,7 @@ async function renderResidentDocuments(tenant,staff,own){
  if(staff){
   const residents=await list('residents');
   const workspace=make('section','staff-form');
-  workspace.append(make('h3','','Pripraviť dokument pre študenta'));
+  workspace.append(make('h3','','Generátor dokumentov pre študenta'));
   const owner=selector(residents.slice().sort((a,b)=>String(a.full_name).localeCompare(String(b.full_name),'sk')),'id',p=>p.full_name+' · '+(p.verified_room_number||'—'));
   owner.prepend(new Option('Vyber študenta',''));owner.value='';
   const documentList=make('div','docgrid');workspace.append(labeled('Študent',owner),documentList);
@@ -1470,13 +1470,16 @@ async function renderResidentDocuments(tenant,staff,own){
     const preview=make('div','small');
     const originalContract=workingKind==='contract_draft'&&isStudentHouse(tenant);
     const originalCertificate=workingKind==='certificate_draft'&&isStudentHouse(tenant);
-    const requiresOfficial=originalContract||originalCertificate;
+    const originalDeposit=workingKind==='deposit_template'&&isStudentHouse(tenant);
+    const requiresApprovedQuestionnaire=originalContract||originalCertificate;
+    const requiresOfficial=requiresApprovedQuestionnaire||originalDeposit;
     const official=make('input');official.type='checkbox';official.disabled=requiresOfficial||!shared||workingKind==='rules_template';official.checked=Boolean(shared&&requiresOfficial);
     official.onchange=()=>{prepared=null;preview.replaceChildren();};
     if(originalContract)card.append(make('p','small',shared?'Použije sa originálna dvojjazyčná zmluva so splátkovým kalendárom.':'Najprv nahraj originálnu vyplniteľnú predlohu v Správe dokumentov.'));else if(originalCertificate)card.append(make('p','small',shared?'Použije sa aktuálna uložená predloha potvrdenia.':'Najprv nahraj schválenú vyplniteľnú predlohu potvrdenia v Správe dokumentov.'));
+    else if(originalDeposit)card.append(make('p','small',shared?'Použije sa uložená originálna predloha žiadosti. Pred odoslaním skontroluj údaje a evidovaný depozit.':'Čaká na originálnu vyplniteľnú predlohu žiadosti o vrátenie depozitu v Správe dokumentov.'));
     else if(shared&&workingKind!=='rules_template')card.append(labeled('Použiť uloženú predlohu s PDF poľami',official));
     let previewUrl=null;
-    const prepare=make('button','btn-secondary',originalContract?'Vygenerovať originálnu zmluvu':originalCertificate?'Vygenerovať potvrdenie':'Otvoriť pracovný náhľad PDF');prepare.type='button';prepare.disabled=requiresOfficial&&!shared;
+    const prepare=make('button','btn-secondary',originalContract?'Vygenerovať originálnu zmluvu':originalCertificate?'Vygenerovať potvrdenie':originalDeposit?'Vygenerovať žiadosť o vrátenie depozitu':'Otvoriť pracovný náhľad PDF');prepare.type='button';prepare.disabled=requiresOfficial&&!shared;
     prepare.onclick=async()=>{
      prepare.disabled=true;
      try{
@@ -1485,13 +1488,13 @@ async function renderResidentDocuments(tenant,staff,own){
        db.from('resident_enquiries').select('permanent_address,date_of_birth,identity_document_number,iban,nationality,telephone,parent_contact_email,school,preferred_room_type,student_submitted_at').eq('tenant_id',tenant).eq('resident_id',person.id).maybeSingle(),
        workingKind==='contract_draft'?list('tenancies',{resident_id:person.id}):[],
        ['contract_draft','deposit_template'].includes(workingKind)?list('resident_staff_details',{resident_id:person.id}):[],
-       requiresOfficial?list('resident_enquiry_reviews',{resident_id:person.id}):[],
+       requiresApprovedQuestionnaire?list('resident_enquiry_reviews',{resident_id:person.id}):[],
        requiresOfficial?list('residents',{id:person.id}):[]
       ]);
       if(error)throw error;
       const verifiedPerson=requiresOfficial?currentPeople[0]:person;
       if(!verifiedPerson||!verifiedPerson.active||verifiedPerson.archived_at)throw Error('Aktívny študentský profil sa nenašiel.');
-      if(requiresOfficial&&(!answers?.student_submitted_at||approval[0]?.review_status!=='approved'||!(Date.parse(approval[0].requested_at)>=Date.parse(answers.student_submitted_at))))throw Error('Aktuálny osobný dotazník musí schváliť recepcia.');
+      if(requiresApprovedQuestionnaire&&(!answers?.student_submitted_at||approval[0]?.review_status!=='approved'||!(Date.parse(approval[0].requested_at)>=Date.parse(answers.student_submitted_at))))throw Error('Aktuálny osobný dotazník musí schváliť recepcia.');
       const tenancy=tenancies.find(t=>t.starts_on===verifiedPerson.accommodation_from&&t.ends_on===verifiedPerson.accommodation_to);
       const extras=Object.fromEntries([...fields].map(([key,input])=>[key,input.value.trim()]));
       if([...fields.values()].some(input=>!input.checkValidity()))throw Error('Skontroluj doplnené údaje.');
