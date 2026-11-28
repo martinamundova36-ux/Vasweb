@@ -120,7 +120,13 @@ export async function listImportedStudents(db,tenant,profiles,{includeVerified=f
  const {sha,sheets,edits,writable}=await loadImport(db,tenant);
  const identity=(name,email,room)=>JSON.stringify([normalized(name),normalized(email),email?roomNumber(room):normalized(room)]);
  const stayKey=(key,from)=>JSON.stringify([key,from??'']);
- const verified=new Set(profiles.filter(p=>p.email&&p.accommodation_from).map(p=>stayKey(identity(p.full_name,p.email,p.verified_room_number),p.accommodation_from)));
+ const profileKeys=new Map();
+ for(const p of profiles.filter(p=>p.email&&p.accommodation_from)){
+  const key=stayKey(identity(p.full_name,p.email,p.verified_room_number),p.accommodation_from);
+  const list=profileKeys.get(key)||[];list.push(p);profileKeys.set(key,list);
+ }
+ const verified=new Set(profileKeys.keys());
+ const contractKey=value=>String(value??'').replace(/\s+/g,'').toLowerCase();
  const entries=new Map();
  const amountOf=value=>{
   const text=String(value??'').trim().replace(',','.');
@@ -147,7 +153,18 @@ export async function listImportedStudents(db,tenant,profiles,{includeVerified=f
    if(verified.has(key)&&!includeVerified)continue;
    if(!entries.has(key))entries.set(key,{id:'excel:'+sheet.sheet_order+':'+row,name,room,email,sheet:sheet.sheet_name,from,to,contractNumber,roomType:get('typ izby')||get('typ'),linked:verified.has(key),...(writable?addendumBinding(db,tenant,sha,sheet,row,edits,sheets):{}),monthly:null,deposit:null,administrationFee:null,paymentStatus:'',months:new Map()});
    const entry=entries.get(key);
-   if((entry.from&&from&&entry.from!==from)||(entry.to&&to&&entry.to!==to))continue;
+   if(entry.from&&from&&entry.from!==from)continue;
+   if(entry.contractNumber&&contractNumber&&contractKey(entry.contractNumber)!==contractKey(contractNumber))continue;
+   const linkedProfiles=profileKeys.get(key)||[];
+   const exact=linkedProfiles.length===1&&contractKey(linkedProfiles[0].verified_contract_number)&&contractKey(linkedProfiles[0].verified_contract_number)===contractKey(contractNumber);
+   if(exact){
+    entry.originalTo=linkedProfiles[0].accommodation_to;
+    entry.endDates=[...new Set([...(entry.endDates||[]),isoDate(to),isoDate(get('dodatok do'))].filter(Boolean))].sort();
+    const explicit=isoDate(get('dodatok do'));
+    if(explicit&&(!entry.addendumTo||explicit>entry.addendumTo)){
+     entry.addendumTo=explicit;entry.addendumFrom=get('dodatok od');entry.addendumNumber=get('dodatok č.');entry.addendumRent=get('nájomné podľa dodatku');
+    }
+   }else if(entry.to&&to&&entry.to!==to)continue;
    const arrival=get('skutočný príchod')||get('príchod');
    if(/^\d{4}-\d{2}-\d{2}$/.test(arrival)&&!entry.actualArrival)entry.actualArrival=arrival;
    entry.roomType||=get('typ izby')||get('typ');
@@ -168,11 +185,19 @@ export async function listImportedStudents(db,tenant,profiles,{includeVerified=f
   }
  }
  return [...entries.values()].map(({monthly,months,deposit,...entry})=>{
-  const from=monthOfDate(entry.from),to=monthOfDate(entry.to);
+  const original=isoDate(entry.originalTo),dates=entry.endDates||[];
+  if(original){
+   const explicit=isoDate(entry.addendumTo);
+   const later=dates.at(-1);
+   entry.to=effectiveEnd(original,explicit||(dates.includes(original)?later:''));
+   entry.effectiveTo=entry.to;
+   entry.extensionFromExcel=!explicit&&entry.to>original;
+  }
+  const from=monthOfDate(entry.from),to=monthOfDate(entry.originalTo||entry.to);
   const items=[];
   if(from&&to&&from<=to){
    if(deposit>0)items.push({initial:true,amount:deposit,kind:'deposit',description:'Depozit'});
-   items.push({initial:true,amount:100,kind:'administration_fee',description:'Administratívny poplatok'});
+   if(entry.administrationFee>0)items.push({initial:true,amount:entry.administrationFee,kind:'administration_fee',description:'Administratívny poplatok'});
    const month=new Date(from+'-01T12:00:00Z');
    for(let count=0;count<24&&month.toISOString().slice(0,7)<=to;count++){
     const period=month.toISOString().slice(0,7);
@@ -215,6 +240,7 @@ export async function renderImportedExcel({root,db,tenant,lang,isCurrent,onBack,
    ['residents','tenancies','rent_charges','installment_plans','installment_items','resident_staff_details','resident_enquiries','resident_enquiry_reviews','registration_requests','registration_enquiries','rooms','residence_portal_files','payments','payment_allocations','payment_reversals'].map(list));
   const emailCounts=new Map();
   for(const p of people.filter(p=>p.active&&!p.archived_at)){const email=normalized(p.email);emailCounts.set(email,(emailCounts.get(email)||0)+1);}
+  const linkedEntries=await listImportedStudents(db,tenant,people,{includeVerified:true});
   const reversed=new Set(reversals.map(x=>x.payment_id));
   const today=currentDate();
   for(const person of people.filter(p=>p.active&&!p.archived_at)){
@@ -229,7 +255,9 @@ export async function renderImportedExcel({root,db,tenant,lang,isCurrent,onBack,
    const verifiedEnquiry=review?.review_status==='approved'&&answers?.student_submitted_at&&Date.parse(review.requested_at)>=Date.parse(answers.student_submitted_at)?answers:null;
    const enquiry=verifiedEnquiry??submitted;
    const room=rooms.find(r=>r.id===stay?.room_id);
-   const from=String(person.accommodation_from??'').slice(0,7),to=String(person.accommodation_to??'').slice(0,7);
+   const matching=linkedEntries.filter(e=>e.linked&&e.from===person.accommodation_from&&normalized(e.email)===normalized(person.email)&&roomNumber(e.room)===roomNumber(person.verified_room_number)&&String(e.contractNumber??'').replace(/\s/g,'')===String(person.verified_contract_number??'').replace(/\s/g,''));
+   const effectiveTo=matching.length===1?effectiveEnd(person.accommodation_to,matching[0].effectiveTo):person.accommodation_to;
+   const from=String(person.accommodation_from??'').slice(0,7),to=String(effectiveTo??'').slice(0,7);
    if(!from||!to||!person.verified_room_number||!normalized(person.email))continue;
    let schedule=[],calendarStatus='Pripravený';
    try{
@@ -278,7 +306,7 @@ export async function renderImportedExcel({root,db,tenant,lang,isCurrent,onBack,
     const data={
      izba:row===null?person.verified_room_number:null,'typ izby':room?.category,'typ':room?.category,
      meno:first,priezvisko:last,email:person.email,'národnosť':enquiry?.nationality??detail?.nationality,
-     príchod:submitted?.preferred_from,pohlavie:enquiry?.gender,'tel.č.':enquiry?.telephone,od:person.accommodation_from,do:person.accommodation_to,
+     príchod:submitted?.preferred_from,pohlavie:enquiry?.gender,'tel.č.':enquiry?.telephone,od:person.accommodation_from,do:row===null?effectiveTo:null,
      'kód izby':detail?.room_code,'číslo zmluvy':person.verified_contract_number,
      'dátum narodenia':enquiry?.date_of_birth,'trvalé bydlisko':enquiry?.permanent_address,
      'číslo op alebo pasu':enquiry?.identity_document_number,'kontakt rodiča':enquiry?.parent_contact_email,

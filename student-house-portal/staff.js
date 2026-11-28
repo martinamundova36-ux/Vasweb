@@ -686,7 +686,15 @@ export async function renderStaffScreen(ctx) {
   const [roomCatalog,excelRoomType]=await Promise.all([ctx.list('rooms').catch(()=>[]),ctx.importedRoomType?.(person.id)]);
   if(!ctx.isCurrent())return;
   const assignedRoom=roomCatalog.find(x=>String(x.name||'').trim()===String(person.verified_room_number||'').trim());
-  const months=stayPeriods(person.accommodation_from,person.accommodation_to).length;
+  const excelDetails=import('./imported-register.js?v=20261128-addendum-sync').then(async ({listImportedStudents})=>{
+     const entries=await listImportedStudents(ctx.db,ctx.tenant,[person],{includeVerified:true});
+     const matches=entries.filter(entry=>entry.linked&&entry.from===person.accommodation_from&&String(entry.contractNumber??'').replace(/\s/g,'')===String(person.verified_contract_number??'').replace(/\s/g,''));
+     return matches.length===1?matches[0]:null;
+    }).catch(()=>null);
+   const excelAtOpen=await excelDetails;
+   if(!ctx.isCurrent())return;
+   const currentEnd=excelAtOpen?.effectiveTo||person.accommodation_to;
+   const months=stayPeriods(person.accommodation_from,currentEnd).length;
   const verifiedWords=({
    sk:{months:'Dĺžka pobytu',monthWord:'mesiacov',roomType:'Typ pridelenej izby'},
    en:{months:'Stay duration',monthWord:'months',roomType:'Assigned room type'},
@@ -788,7 +796,8 @@ export async function renderStaffScreen(ctx) {
    });
   }
   const details=el('dl','identity-fields');
-  details.append(field(w.email,person.email),field(w.room,person.verified_room_number||w.noRoom),field(w.contract,person.verified_contract_number),field(w.period,ctx.day(person.accommodation_from)+' – '+ctx.day(person.accommodation_to)),field(verifiedWords.months,months?String(months)+' '+verifiedWords.monthWord:'—'),field(verifiedWords.roomType,excelRoomType||assignedRoom?.category||'—'),field(w.state,person.active?w.activeOne:w.inactiveOne));results.append(details);
+  details.append(field(w.email,person.email),field(w.room,person.verified_room_number||w.noRoom),field(w.contract,person.verified_contract_number),field(w.period,ctx.day(person.accommodation_from)+' – '+ctx.day(currentEnd)),field(verifiedWords.months,months?String(months)+' '+verifiedWords.monthWord:'—'),field(verifiedWords.roomType,excelRoomType||assignedRoom?.category||'—'),field(w.state,person.active?w.activeOne:w.inactiveOne));results.append(details);
+  if(currentEnd>person.accommodation_to){details.append(field('Pôvodný koniec zmluvy',ctx.day(person.accommodation_to)),field('Aktuálny koniec podľa dodatku / Excelu',ctx.day(currentEnd)));}
   const form=el('form','staff-form'),room=el('input');room.value=person.verified_room_number||'';room.maxLength=30;room.setAttribute('aria-label',w.room);
   const save=button(w.save,()=>{},'');save.type='submit';const lab=el('label','',w.room);lab.append(room);form.append(lab,save);
   form.addEventListener('submit',async event=>{
@@ -807,11 +816,7 @@ export async function renderStaffScreen(ctx) {
   const missingVerified=({sk:'Recepcia ešte nepotvrdila',en:'Not yet verified by reception',ru:'Ещё не подтверждено',uk:'Ще не підтверджено'})[ctx.lang];
   staffFacts.append(el('h4','section-subtitle',verifiedTitle));
   results.append(staffFacts);
-  const excelDetails=import('./imported-register.js?v=20261128-profile-sync').then(async ({listImportedStudents})=>{
-     const entries=await listImportedStudents(ctx.db,ctx.tenant,[person],{includeVerified:true});
-     const matches=entries.filter(entry=>entry.linked&&entry.from===person.accommodation_from);
-     return matches.length===1?matches[0]:null;
-    }).catch(()=>null);
+  // Excel record was resolved before rendering the profile.
   try{
    const [{data:record,error},{data:stays,error:stayError},excel]=await Promise.all([
     ctx.db.from('resident_staff_details')
@@ -845,7 +850,7 @@ export async function renderStaffScreen(ctx) {
     const imported=el('section','data-card');
     imported.append(el('h4','section-subtitle','Údaje z Excel evidencie'),el('p','small','Prepojený záznam – údaje z evidencie, nie potvrdenie odoslania dotazníka.'));
     const summary=el('dl','identity-fields');
-    for(const [label,value] of [['Meno a priezvisko',excel.name],['E-mail',excel.email],['Izba',excel.room],['Typ izby',excel.roomType],['Číslo zmluvy / kód izby',excel.contractNumber],['Ubytovanie od',excel.from],['Ubytovanie do',excel.to],['Skutočný príchod',excel.actualArrival],['Národnosť',excel.nationality],['Pohlavie',excel.gender],['Telefón',excel.telephone],['Dátum narodenia',excel.birth],['Trvalé bydlisko',excel.address],['Číslo dokladu',excel.identity],['Kontakt rodiča',excel.parent],['Vysoká škola',excel.school],['IBAN',excel.iban],['Dodatočná chladnička',excel.refrigerator],['Stav dotazníka',excel.questionnaireStatus],['Stav dokumentov',excel.documentStatus],['Dodatok č.',excel.addendumNumber],['Dodatok od',excel.addendumFrom],['Dodatok do',excel.addendumTo],['Nájom podľa dodatku',excel.addendumRent],['Interné poznámky',excel.notes]])if(value!=null&&value!=='')summary.append(field(label,value));
+    for(const [label,value] of [['Meno a priezvisko',excel.name],['E-mail',excel.email],['Izba',excel.room],['Typ izby',excel.roomType],['Číslo zmluvy / kód izby',excel.contractNumber],['Ubytovanie od',excel.from],['Pôvodný koniec zmluvy',excel.originalTo],['Aktuálny koniec ubytovania',excel.effectiveTo||excel.to],['Skutočný príchod',excel.actualArrival],['Národnosť',excel.nationality],['Pohlavie',excel.gender],['Telefón',excel.telephone],['Dátum narodenia',excel.birth],['Trvalé bydlisko',excel.address],['Číslo dokladu',excel.identity],['Kontakt rodiča',excel.parent],['Vysoká škola',excel.school],['IBAN',excel.iban],['Dodatočná chladnička',excel.refrigerator],['Stav dotazníka',excel.questionnaireStatus],['Stav dokumentov',excel.documentStatus],['Dodatok č.',excel.addendumNumber],['Dodatok od',excel.addendumFrom],['Dodatok do',excel.addendumTo],['Nájom podľa dodatku',excel.addendumRent],['Interné poznámky',excel.notes]])if(value!=null&&value!=='')summary.append(field(label,value));
     imported.append(summary);
     if(excel.excelMonths?.length){
      const monthList=el('dl','identity-fields');for(const [month,value] of excel.excelMonths)monthList.append(field(month.slice(5)+'/'+month.slice(0,4),value));
