@@ -357,6 +357,11 @@ export async function renderImportedExcel({root,db,tenant,lang,isCurrent,onBack,
  .sh-imported-register .import-room{white-space:nowrap}
  .sh-imported-register .import-room>.import-cell{width:auto;margin-right:4px}
  .sh-imported-register .import-cell:focus-visible{outline:2px solid #17643c}
+ .sh-imported-register .import-navigation{position:sticky;bottom:0;z-index:5;display:flex;align-items:center;gap:8px;padding:8px;background:#f4f7fb;border:1px solid #cbd8e8;border-radius:0 0 10px 10px}
+ .sh-imported-register .import-navigation button{flex:0 0 auto;min-width:48px;min-height:44px;padding:8px 14px;margin:0;border-radius:8px;font-size:21px;line-height:1}
+ .sh-imported-register .import-position{flex:1;min-width:0;font-size:12px;text-align:center;overflow-wrap:anywhere}
+ .sh-imported-register td.import-selected{outline:2px solid #17643c;outline-offset:-2px}
+ @media(max-width:750px){.sh-imported-register .import-scroll{max-height:54vh;max-height:54dvh}}
  .sh-imported-register .import-comment{color:#a52134;font-weight:bold;margin-left:5px}
  .sh-imported-register dialog{width:min(520px,92vw);border:1px solid #a6b5c6;border-radius:12px;padding:20px}
  .sh-imported-register dialog textarea{display:block;width:100%;min-height:70px;box-sizing:border-box;margin-bottom:10px}
@@ -393,6 +398,54 @@ export async function renderImportedExcel({root,db,tenant,lang,isCurrent,onBack,
  filterBar.append(clear);
  const count=el('p');count.setAttribute('aria-live','polite');
  const scroll=el('div');scroll.className='import-scroll room-register-scroll';scroll.tabIndex=0;
+ const navLabels=({sk:['Predchádzajúci stĺpec','Nasledujúci stĺpec','Vyber bunku alebo použi šípky','Riadok'],en:['Previous column','Next column','Select a cell or use the arrows','Row'],ru:['Предыдущий столбец','Следующий столбец','Выберите ячейку или используйте стрелки','Строка'],uk:['Попередній стовпець','Наступний стовпець','Виберіть клітинку або скористайтеся стрілками','Рядок']})[lang]||['Predchádzajúci stĺpec','Nasledujúci stĺpec','Vyber bunku alebo použi šípky','Riadok'];
+ const nav=el('div');nav.className='import-navigation';nav.setAttribute('role','group');nav.setAttribute('aria-label',navLabels[2]);
+ const previous=btn('←',()=>moveColumn(-1)),following=btn('→',()=>moveColumn(1));
+ previous.setAttribute('aria-label',navLabels[0]);following.setAttribute('aria-label',navLabels[1]);previous.title=navLabels[0];following.title=navLabels[1];
+ const position=el('span',navLabels[2]);position.className='import-position';position.setAttribute('aria-live','polite');
+ nav.append(previous,position,following);
+ let activeCell=null;
+ function refreshNavigation(){
+  const rows=scroll.querySelector('tbody')?.rows;
+  const valid=activeCell&&scroll.contains(activeCell);
+  previous.disabled=!rows?.length||(valid&&activeCell.cellIndex===0);
+  following.disabled=!rows?.length||(valid&&activeCell.cellIndex===activeCell.parentElement.cells.length-1);
+  if(!valid){position.textContent=navLabels[2];return;}
+  const heading=activeCell.closest('table')?.tHead?.rows[0]?.cells[activeCell.cellIndex]?.textContent?.trim();
+  position.textContent=navLabels[3]+' '+(activeCell.parentElement.sectionRowIndex+1)+' · '+(heading||String(activeCell.cellIndex+1));
+ }
+ function selectCell(cell,{focus=false,reveal=false}={}){
+  if(!cell||!scroll.contains(cell))return;
+  if(activeCell&&activeCell!==cell){activeCell.classList.remove('import-selected');activeCell.tabIndex=-1;}
+  activeCell=cell;cell.classList.add('import-selected');cell.tabIndex=0;
+  if(focus)cell.focus({preventScroll:true});
+  if(reveal){
+   const a=cell.getBoundingClientRect(),b=scroll.getBoundingClientRect();
+   const left=b.left+scroll.clientLeft,right=left+scroll.clientWidth;
+   if(a.left<left)scroll.scrollLeft-=left-a.left;
+   else if(a.right>right)scroll.scrollLeft+=a.right-right;
+  }
+  refreshNavigation();
+ }
+ function visibleCell(){
+  const box=scroll.getBoundingClientRect(),rows=[...(scroll.querySelector('tbody')?.rows||[])];
+  const header=scroll.querySelector('thead')?.getBoundingClientRect();
+  const row=rows.find(r=>{const b=r.getBoundingClientRect();return b.bottom>Math.max(box.top,header?.bottom||box.top)&&b.top<box.bottom;})||rows[0];
+  if(!row)return null;
+  return [...row.cells].find(c=>{const b=c.getBoundingClientRect();return b.right>box.left+scroll.clientLeft&&b.left<box.right;})||row.cells[0];
+ }
+ function moveColumn(delta,keyboard=false){
+  const start=activeCell&&scroll.contains(activeCell)?activeCell:visibleCell();
+  if(!start)return;
+  const cells=start.parentElement.cells;
+  selectCell(cells[Math.max(0,Math.min(cells.length-1,start.cellIndex+delta))],{focus:keyboard,reveal:true});
+ }
+ scroll.addEventListener('pointerdown',event=>{const cell=event.target.closest?.('tbody td');if(cell)selectCell(cell);});
+ scroll.addEventListener('focusin',event=>{const cell=event.target.closest?.('tbody td');if(cell)selectCell(cell);});
+ scroll.addEventListener('keydown',event=>{
+  if(!['ArrowLeft','ArrowRight'].includes(event.key)||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||event.target.closest?.('input,textarea,select,[contenteditable=true]'))return;
+  event.preventDefault();moveColumn(event.key==='ArrowLeft'?-1:1,true);
+ });
  let selected=sheets.find(x=>x.sheet_name===focus?.sheet)||sheets.find(x=>x.sheet_name===(focus?.year===2027?'od 02 2027':'od 09 2026'))||sheets[0];
  search.value=focus?.search??focus?.room??'';
  const tabButtons=new Map();
@@ -627,8 +680,8 @@ export async function renderImportedExcel({root,db,tenant,lang,isCurrent,onBack,
 
    }
   }
-  count.textContent=w[11]+': '+shown+' / '+rows.length;scroll.replaceChildren(table);
-  if(target){target.focus({preventScroll:true});(target.cells[roomIndex]??target).scrollIntoView({block:'center',inline:'nearest'});}
+  count.textContent=w[11]+': '+shown+' / '+rows.length;activeCell=null;scroll.replaceChildren(table);refreshNavigation();
+  if(target){target.focus({preventScroll:true});const cell=target.cells[visibleColumns.indexOf(roomIndex)]??target.cells[0];(cell??target).scrollIntoView({block:'center',inline:'nearest'});if(cell)selectCell(cell);}
  }
- section.append(style,el('h3',w[0]),tools,el('p',syncError?'Údaje zo systému sa nepodarilo načítať. Zobrazené sú pôvodné hodnoty.':syncedCells.size?'Kalendáre na kontrolu: '+missingCalendars+'.':'Evidencia zatiaľ nemá overené údaje študentov zo systému.'),el('p','Modrá – zaplatené · Červená – treba zaplatiť · Zelená – ubytovanie pred splatnosťou · Biela – mimo obdobia ubytovania'),tabs,filterBar,results,count,scroll);root.append(section);const searchChanged=()=>paint();search.addEventListener('input',searchChanged);stayFilter.onchange=searchChanged;paint();return true;
+ section.append(style,el('h3',w[0]),tools,el('p',syncError?'Údaje zo systému sa nepodarilo načítať. Zobrazené sú pôvodné hodnoty.':syncedCells.size?'Kalendáre na kontrolu: '+missingCalendars+'.':'Evidencia zatiaľ nemá overené údaje študentov zo systému.'),el('p','Modrá – zaplatené · Červená – treba zaplatiť · Zelená – ubytovanie pred splatnosťou · Biela – mimo obdobia ubytovania'),tabs,filterBar,results,count,scroll,nav);root.append(section);const searchChanged=()=>paint();search.addEventListener('input',searchChanged);stayFilter.onchange=searchChanged;paint();return true;
 }
