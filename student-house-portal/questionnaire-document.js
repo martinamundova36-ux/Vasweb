@@ -60,10 +60,7 @@ export async function buildQuestionnairePdf(data={},photo=null){
    page.drawLine({start:{x:L,y:y+4},end:{x:W-R,y:y+4},thickness:.4,color:line});y-=4;
   }y-=15;
  }
- ensure(76);
- put('Dátum / Date: ____________________',L,y,10);y-=35;
- put('Podpis študenta / Student signature: __________________________',L,y,10);y-=23;
- put('Podpis recepcie / Reception signature: _________________________',L,y,10);
+
  const pages=pdf.getPages();pages.forEach((p,i)=>{page=p;put('Student House Bratislava • '+(i+1)+' / '+pages.length,L,28,8,regular,grey);});
  pdf.setTitle('Student House Bratislava – osobný dotazník');
  return new File([await pdf.save()],'osobny-dotaznik.pdf',{type:'application/pdf'});
