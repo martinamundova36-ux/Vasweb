@@ -1297,7 +1297,7 @@ async function renderStudentDocumentGenerator({tenant,files,target,fixedPerson=n
     }
     const preview=make('div','small');
     const originalContract=workingKind==='contract_draft'&&isStudentHouse(tenant);
-    const workingContract=originalContract&&!shared;
+    const workingContract=false; // Generation requires the uploaded original, never a substitute.
     const originalCertificate=workingKind==='certificate_draft'&&isStudentHouse(tenant);
     const originalDeposit=workingKind==='deposit_template'&&isStudentHouse(tenant);
     const requiresApprovedQuestionnaire=originalCertificate||kind==='schedule_draft';
@@ -1310,7 +1310,7 @@ async function renderStudentDocumentGenerator({tenant,files,target,fixedPerson=n
     else if(shared&&workingKind!=='rules_template')card.append(labeled('Použiť uloženú predlohu s PDF poľami',official));
     let previewUrl=null;
     const language=make('select');language.append(new Option(originalContract?'Slovenčina / English (originál)':'Jazyk originálnej predlohy','original'));card.append(labeled('Jazyk dokumentu',language));
-    if(dynamicOriginal&&!shared)card.append(make('p','danger','Chýba originálna vyplniteľná predloha. Náhradný text sa nevytvára.'));
+    if(requiresOfficial&&!shared)card.append(make('p','danger','Chýba originálna vyplniteľná predloha. Náhradný text sa nevytvára.'));
     const prepare=make('button','btn-secondary','Vygenerovať');prepare.type='button';prepare.disabled=requiresOfficial&&!shared&&!workingContract;
     prepare.onclick=async()=>{
      prepare.disabled=true;prepared=null;send.disabled=true;preview.replaceChildren();
