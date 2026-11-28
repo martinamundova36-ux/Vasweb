@@ -759,6 +759,7 @@ export async function renderStaffScreen(ctx) {
    try{
     const data=await loadQuestionnaireData();
     let photo=null;const record=residentPhoto(person);
+    if(record){const url=await signedPhotoUrl(record);if(!url)throw Error('photo_unavailable');const response=await fetch(url,{cache:'no-store',referrerPolicy:'no-referrer'});if(!response.ok)throw Error('photo_unavailable');const bytes=await response.arrayBuffer();photo={bytes,type:new Uint8Array(bytes)[0]===137?'image/png':'image/jpeg'};}
     const {downloadQuestionnaire,buildQuestionnairePdf}=await import('./questionnaire-document.js?v=20261128-2');
     if(!ctx.isCurrent()||!questionnairePdf.isConnected){preview?.close();return;}
     if(print){
