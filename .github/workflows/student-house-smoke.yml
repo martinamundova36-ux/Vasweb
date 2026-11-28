@@ -20,6 +20,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - name: Verify generated portal entries match the source
+        run: node scripts/build-student-house-entries.mjs --check
       - name: Verify Studenthouse sharing and WEBU creator credit
         run: node --test tests/studenthouse-sharing.test.mjs
       - name: Verify private student notifications and approved login

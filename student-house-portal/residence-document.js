@@ -81,7 +81,8 @@ export async function fillOriginalStudentHouseContract({attachment,data,charges,
   values[prefix+'_supply']=date(c.due_on);values[prefix+'_due']=date(c.due_on);values[prefix+'_vat']='0%';values[prefix+'_purpose']='Splátka nájmu / Rent payment';
  }
  const available=new Set(form.getFields().map(f=>f.getName().split('__')[0]));
- if(!required.every(k=>available.has(k))||pdf.getPageCount()!==10||!available.has('rent_12_due')||!available.has('admin_fee_total'))throw Error('Nahraná predloha nie je pôvodná vyplniteľná zmluva Student House.');
+ const workingTemplate=pdf.getPageCount()===7;
+ if(!required.every(k=>available.has(k))||(!workingTemplate&&(pdf.getPageCount()!==10||!available.has('rent_12_due')||!available.has('admin_fee_total'))))throw Error('Nahraná predloha nie je pôvodná vyplniteľná zmluva Student House.');
  const filled=[];
  for(const field of form.getFields()){
   if(!(field instanceof PDFTextField))continue;

@@ -1135,7 +1135,7 @@ function templateCard(tenant,files,kind,title,staff){
    preview.onclick=async()=>{
     preview.disabled=true;status.textContent='';
     try{
-     const {workingDocument}=await import('/student-house-portal/residence-document.js?v=20261127-addendum-month-options');
+     const {workingDocument}=await import('/student-house-portal/residence-document.js?v=20261128-seven-page-contract');
      let attachment;
      if(kind==='rules_template'&&latest){
       const url=await fileLink(latest.id,tenant,true);
@@ -1303,7 +1303,7 @@ async function renderStudentDocumentGenerator({tenant,files,target,fixedPerson=n
     let prepared=null;
     const workingKind=kind==='resident_document'?templateKind:kind;
     const fieldsByKind={
-     contract_draft:[['provider','Údaje ubytovateľa'],['payment_terms','Schválené platobné podmienky']],
+     contract_draft:[['provider','Údaje ubytovateľa'],['payment_terms','Schválené platobné podmienky'],['signature_place','Miesto podpisu'],['signature_date','Dátum podpisu','date']],
      gdpr_template:[['provider','Údaje prevádzkovateľa'],['notice_version','Verzia informácií o spracúvaní']],
      certificate_draft:[['provider','Údaje ubytovateľa'],['issue_date','Dátum vystavenia','date'],['certificate_fee','Poplatok podľa cenníka (EUR)','number'],['document_number','Číslo dokumentu (nepovinné)']],
      rules_template:[['signature_place','Miesto podpisu'],['signature_date','Dátum podpisu','date']],
@@ -1318,21 +1318,22 @@ async function renderStudentDocumentGenerator({tenant,files,target,fixedPerson=n
     }
     const preview=make('div','small');
     const originalContract=workingKind==='contract_draft'&&isStudentHouse(tenant);
+    const workingContract=originalContract;
     const originalCertificate=workingKind==='certificate_draft'&&isStudentHouse(tenant);
     const originalDeposit=workingKind==='deposit_template'&&isStudentHouse(tenant);
     const requiresApprovedQuestionnaire=originalContract||originalCertificate;
     const requiresOfficial=requiresApprovedQuestionnaire||originalDeposit;
     const official=make('input');official.type='checkbox';official.disabled=requiresOfficial||!shared||workingKind==='rules_template';official.checked=Boolean(shared&&requiresOfficial);
     official.onchange=()=>{prepared=null;preview.replaceChildren();};
-    if(originalContract)card.append(make('p','small',shared?'Použije sa originálna dvojjazyčná zmluva so splátkovým kalendárom.':'Najprv nahraj originálnu vyplniteľnú predlohu v Správe dokumentov.'));else if(originalCertificate)card.append(make('p','small',shared?'Použije sa aktuálna uložená predloha potvrdenia.':'Najprv nahraj schválenú vyplniteľnú predlohu potvrdenia v Správe dokumentov.'));
+    if(originalContract)card.append(make('p','small','Pracovná sedemstranová SK/EN zmluva na kontrolu recepciou. Pripojí sa existujúci splátkový kalendár s QR kódmi. Predloha ešte nie je schválená na odosielanie študentom.'));else if(originalCertificate)card.append(make('p','small',shared?'Použije sa aktuálna uložená predloha potvrdenia.':'Najprv nahraj schválenú vyplniteľnú predlohu potvrdenia v Správe dokumentov.'));
     else if(originalDeposit)card.append(make('p','small',shared?'Použije sa uložená originálna predloha žiadosti. Pred odoslaním skontroluj údaje a evidovaný depozit.':'Čaká na originálnu vyplniteľnú predlohu žiadosti o vrátenie depozitu v Správe dokumentov.'));
     else if(shared&&workingKind!=='rules_template')card.append(labeled('Použiť uloženú predlohu s PDF poľami',official));
     let previewUrl=null;
-    const prepare=make('button','btn-secondary',originalContract?'Vygenerovať originálnu zmluvu':originalCertificate?'Vygenerovať potvrdenie':originalDeposit?'Vygenerovať žiadosť o vrátenie depozitu':'Otvoriť pracovný náhľad PDF');prepare.type='button';prepare.disabled=requiresOfficial&&!shared;
+    const prepare=make('button','btn-secondary',originalContract?'Vygenerovať testovaciu zmluvu':originalCertificate?'Vygenerovať potvrdenie':originalDeposit?'Vygenerovať žiadosť o vrátenie depozitu':'Otvoriť pracovný náhľad PDF');prepare.type='button';prepare.disabled=requiresOfficial&&!shared&&!workingContract;
     prepare.onclick=async()=>{
      prepare.disabled=true;
      try{
-      const {workingDocument,fieldsForDocument,missingDocumentFields,mapPdfField,documentFields,fillOriginalStudentHouseContract}=await import('/student-house-portal/residence-document.js?v=20261127-addendum-month-options');
+      const {workingDocument,fieldsForDocument,missingDocumentFields,mapPdfField,documentFields,fillOriginalStudentHouseContract}=await import('/student-house-portal/residence-document.js?v=20261128-seven-page-contract');
       const [{data:answers,error},tenancies,details,approval,currentPeople]=await Promise.all([
        db.from('resident_enquiries').select('permanent_address,date_of_birth,identity_document_number,iban,nationality,telephone,parent_contact_email,school,preferred_room_type,student_submitted_at').eq('tenant_id',tenant).eq('resident_id',person.id).maybeSingle(),
        workingKind==='contract_draft'?list('tenancies',{resident_id:person.id}):[],
@@ -1350,7 +1351,11 @@ async function renderStudentDocumentGenerator({tenant,files,target,fixedPerson=n
       const assignedRoom=workingKind==='contract_draft'?(await list('rooms')).find(r=>String(r.name)===String(verifiedPerson.verified_room_number)):null;
       const data=fieldsForDocument(workingKind,verifiedPerson,answers,tenancy?{...tenancy,room_type:(workingKind==='contract_draft'?await importedRoomType(tenant,verifiedPerson.id):'')||assignedRoom?.category||''}:tenancy,details[0],extras);
       let attachment;
-      if(shared&&(workingKind==='rules_template'||official.checked)){
+      if(workingContract){
+       const response=await fetch('/student-house-portal/templates/Student_House_zmluva_SK_EN_PRACOVNA_v1.pdf',{cache:'no-store'});
+       if(!response.ok)throw Error('Pracovná predloha zmluvy sa nepodarila načítať.');
+       attachment=await response.arrayBuffer();
+      }else if(shared&&(workingKind==='rules_template'||official.checked)){
        const url=await fileLink(shared.id,tenant,true);
        if(!url)throw Error('Uložený poriadok sa nepodarilo otvoriť.');
        const response=await fetch(url);
@@ -1393,7 +1398,9 @@ async function renderStudentDocumentGenerator({tenant,files,target,fixedPerson=n
      finally{prepare.disabled=false;}
     };
     const send=make('button','','Poslať študentovi do profilu');send.type='button';
+    if(workingContract){send.disabled=true;ready.disabled=true;signed.disabled=true;}
     send.onclick=async()=>{
+     if(workingContract)return;
      const file=ready.files?.[0]||prepared;
      if(!file||signed.checked&&!ready.files?.[0]){state.textContent='Vyber hotové PDF na odoslanie.';return;}
      if(owner.value!==person.id||!card.isConnected||!window.confirm('Pridať '+title+' do profilu študenta '+person.full_name+'?'))return;
@@ -1507,7 +1514,7 @@ async function renderResidentDocuments(tenant,staff,own){
   const submissions=files.filter(x=>x.active&&['signed_contract','signed_rules','signed_gdpr','signed_schedule','signed_certificate','signed_deposit'].includes(x.kind))
     .sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
   if(!submissions.length)empty();
-  const [{reviewCopy},people]=await Promise.all([import('/student-house-portal/staff.js?v=20261128-contract-next-to-addendum'),list('residents')]);
+  const [{reviewCopy},people]=await Promise.all([import('/student-house-portal/staff.js?v=20261128-synced-staff-documents'),list('residents')]);
   const [saving,,,,,approved,returned,scheduleApproved,saveError]=reviewCopy[lang]||reviewCopy.en;
   for(const x of submissions){
    const name=people.find(p=>p.id===x.resident_id)?.full_name||x.user_id;
@@ -1873,7 +1880,7 @@ async function renderPanel(){
   if(staff&&['registrations','residents','questionnaires'].includes(tab)){
    const section=tab,role=member.role;
    heading(label(section),role==='org_admin'?(lang==='en'?'Student House Bratislava administrator':'Správca Student House Bratislava'):(lang==='en'?'Student House Bratislava reception':'Recepcia Student House Bratislava'));
-   const {renderStaffScreen}=await import('/student-house-portal/staff.js?v=20261128-contract-next-to-addendum');
+   const {renderStaffScreen}=await import('/student-house-portal/staff.js?v=20261128-synced-staff-documents');
    if(generation!==renderGeneration||member?.tenant_id!==tenant)return;
    const root=make('div'),notice=make('div');notice.setAttribute('role','status');notice.setAttribute('aria-live','polite');container.append(root);
    await renderStaffScreen({root,notice,db,tenant,userId:user.id,role,section:section==='questionnaires'?'residents':section,questionnaireMode:section==='questionnaires',lang,day,list,fileLink,importedRoomType:(id)=>importedRoomType(tenant,id),success:label('success'),refresh:()=>renderPanel(),
@@ -2206,7 +2213,7 @@ async function renderPanel(){
        const [{data:answers,error},details,{fieldsForDocument},reviews]=await Promise.all([
         db.from('resident_enquiries').select('permanent_address,date_of_birth,identity_document_number,iban,nationality,telephone,parent_contact_email,school,preferred_room_type,student_submitted_at').eq('tenant_id',tenant).eq('resident_id',selectedId).maybeSingle(),
         list('resident_staff_details',{resident_id:selectedId}),
-        import('/student-house-portal/residence-document.js?v=20261127-addendum-month-options'),
+        import('/student-house-portal/residence-document.js?v=20261128-seven-page-contract'),
         list('resident_enquiry_reviews',{resident_id:selectedId})
        ]);
        if(error)throw error;
