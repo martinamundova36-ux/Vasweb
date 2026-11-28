@@ -51,7 +51,7 @@ export function mapPdfField(name, allowedFields) {
  return allowedFields.find(field=>[field,labels[field]].some(alias=>normalize(alias)===key));
 }
 // Original bilingual Student House contract: fields repeat across SK/EN and the annex.
-export async function fillOriginalStudentHouseContract({attachment,data,charges,plans=[],items=[],person,slug='ubytovacia-zmluva'}){
+export async function fillOriginalStudentHouseContract({attachment,data,charges,plans=[],items=[],person,slug='ubytovacia-zmluva',draft=false}){
  const {PDFDocument,PDFTextField}=await import('https://esm.sh/pdf-lib@1.17.1');
  const pdf=await PDFDocument.load(attachment),form=pdf.getForm();
  const names=String(data.student_name||'').trim().split(/\s+/);
@@ -60,7 +60,12 @@ export async function fillOriginalStudentHouseContract({attachment,data,charges,
  const values={...data,first_name:data.first_name||names.shift()||'',last_name:data.last_name||names.join(' '),birth_date:date(data.birth_date),accommodation_from:date(data.accommodation_from),accommodation_to:date(data.accommodation_to),monthly_rent:euro(data.monthly_rent),deposit:euro(data.deposit),student_iban:data.student_iban||''};
  const required=['first_name','last_name','student_name','contract_number','address','birth_date','nationality','passport_number','telephone','email','school','room_type','room_number','accommodation_from','accommodation_to','monthly_rent','deposit'];
  const missing=required.filter(k=>!String(values[k]??'').trim());
- if(missing.length)throw Error('Chýbajú údaje zmluvy: '+missing.join(', '));
+ const reviewWarnings=[];
+ if(missing.length){
+  if(!draft)throw Error('Chýbajú údaje zmluvy: '+missing.join(', '));
+  reviewWarnings.push('Chýbajú údaje: '+missing.map(k=>labels[k]||k).join(', ')+'.');
+ }
+ try{
  const from=String(data.accommodation_from).slice(0,7),to=String(data.accommodation_to).slice(0,7);
  const months=[];let month=new Date(from+'-01T12:00:00Z');
  for(let i=0;i<13&&Number.isFinite(month.getTime())&&month.toISOString().slice(0,7)<=to;i++,month.setUTCMonth(month.getUTCMonth()+1))months.push(month.toISOString().slice(0,7));
@@ -80,6 +85,7 @@ export async function fillOriginalStudentHouseContract({attachment,data,charges,
   values[prefix+'_reference']=String(data.contract_number).replace(/\s/g,'');
   values[prefix+'_supply']=date(c.due_on);values[prefix+'_due']=date(c.due_on);values[prefix+'_vat']='0%';values[prefix+'_purpose']='Splátka nájmu / Rent payment';
  }
+ }catch(error){if(!draft)throw error;reviewWarnings.push(error.message);}
  const available=new Set(form.getFields().map(f=>f.getName().split('__')[0]));
  const workingTemplate=pdf.getPageCount()===7;
  if(!required.every(k=>available.has(k))||(!workingTemplate&&(pdf.getPageCount()!==10||!available.has('rent_12_due')||!available.has('admin_fee_total'))))throw Error('Nahraná predloha nie je pôvodná vyplniteľná zmluva Student House.');
@@ -110,17 +116,30 @@ export async function fillOriginalStudentHouseContract({attachment,data,charges,
  // Preserve pages 1–7 of the signed-contract layout; page 8 is blank, pages 9–10 are the old annex.
  // Build the new annex from the verified charges, not from the example student's figures.
  const {contractScheduleDocument,buildStudentHouseSchedule}=await import('./installment-document.js?v=20261127-formal-addendum');
- const schedule=buildStudentHouseSchedule(data,charges,plans,items,person.id);
- const annex=await contractScheduleDocument({...data,first_name:values.first_name,last_name:values.last_name},schedule);
+ let annex=null;
+ try{
+  const schedule=buildStudentHouseSchedule(data,charges,plans,items,person.id);
+  annex=await contractScheduleDocument({...data,first_name:values.first_name,last_name:values.last_name},schedule);
+ }catch(error){
+  if(!draft)throw error;
+  reviewWarnings.push('QR splátkový kalendár nie je pripojený: '+error.message);
+ }
  // Remove annex form fields before dropping its pages, to avoid dangling PDF widgets.
  for(const field of [...form.getFields()]){
   const n=field.getName();
   if(/^(rent_|admin_fee_|deposit_(base|total))/.test(n)||/__(3|4|5|6)$/.test(n))form.removeField(field);
  }
  for(let i=pdf.getPageCount()-1;i>=7;i--)pdf.removePage(i);
- const annexPdf=await PDFDocument.load(await annex.arrayBuffer());
- for(const page of await pdf.copyPages(annexPdf,annexPdf.getPageIndices()))pdf.addPage(page);
- return new File([await pdf.save({updateFieldAppearances:false})],slug+'.pdf',{type:'application/pdf'});
+ if(annex){
+  const annexPdf=await PDFDocument.load(await annex.arrayBuffer());
+  for(const page of await pdf.copyPages(annexPdf,annexPdf.getPageIndices()))pdf.addPage(page);
+ }
+ if(draft){
+  const {rgb}=await import('https://esm.sh/pdf-lib@1.17.1');
+  const stamp='PRACOVNÝ NÁHĽAD / DRAFT – neschválené na podpis'+(annex?'':' – bez QR prílohy');
+  for(const page of pdf.getPages())page.drawText(stamp,{x:28,y:12,size:8,font,color:rgb(.65,.1,.1)});
+ }
+ return Object.assign(new File([await pdf.save({updateFieldAppearances:false})],slug+(draft?'-PRACOVNA':'')+'.pdf',{type:'application/pdf'}),{reviewWarnings});
 }
 export async function workingDocument({kind,title,slug,data,attachment}) {
  const {PDFDocument}=await import('https://esm.sh/pdf-lib@1.17.1');

@@ -1135,7 +1135,7 @@ function templateCard(tenant,files,kind,title,staff){
    preview.onclick=async()=>{
     preview.disabled=true;status.textContent='';
     try{
-     const {workingDocument}=await import('/student-house-portal/residence-document.js?v=20261128-seven-page-contract');
+     const {workingDocument}=await import('/student-house-portal/residence-document.js?v=20261128-draft-preview');
      let attachment;
      if(kind==='rules_template'&&latest){
       const url=await fileLink(latest.id,tenant,true);
@@ -1321,11 +1321,11 @@ async function renderStudentDocumentGenerator({tenant,files,target,fixedPerson=n
     const workingContract=originalContract;
     const originalCertificate=workingKind==='certificate_draft'&&isStudentHouse(tenant);
     const originalDeposit=workingKind==='deposit_template'&&isStudentHouse(tenant);
-    const requiresApprovedQuestionnaire=originalContract||originalCertificate;
-    const requiresOfficial=requiresApprovedQuestionnaire||originalDeposit;
+    const requiresApprovedQuestionnaire=originalCertificate;
+    const requiresOfficial=originalContract||requiresApprovedQuestionnaire||originalDeposit;
     const official=make('input');official.type='checkbox';official.disabled=requiresOfficial||!shared||workingKind==='rules_template';official.checked=Boolean(shared&&requiresOfficial);
     official.onchange=()=>{prepared=null;preview.replaceChildren();};
-    if(originalContract)card.append(make('p','small','Pracovná sedemstranová SK/EN zmluva na kontrolu recepciou. Pripojí sa existujúci splátkový kalendár s QR kódmi. Predloha ešte nie je schválená na odosielanie študentom.'));else if(originalCertificate)card.append(make('p','small',shared?'Použije sa aktuálna uložená predloha potvrdenia.':'Najprv nahraj schválenú vyplniteľnú predlohu potvrdenia v Správe dokumentov.'));
+    if(originalContract)card.append(make('p','small','Pracovná sedemstranová SK/EN zmluva na kontrolu recepciou. Pripojí sa existujúci splátkový kalendár s QR kódmi. Náhľad možno vytvoriť aj pred schválením dotazníka. Chýbajúce údaje zostanú prázdne; QR príloha sa pripojí iba z úplných overených predpisov. Odosielanie študentom je zablokované.'));else if(originalCertificate)card.append(make('p','small',shared?'Použije sa aktuálna uložená predloha potvrdenia.':'Najprv nahraj schválenú vyplniteľnú predlohu potvrdenia v Správe dokumentov.'));
     else if(originalDeposit)card.append(make('p','small',shared?'Použije sa uložená originálna predloha žiadosti. Pred odoslaním skontroluj údaje a evidovaný depozit.':'Čaká na originálnu vyplniteľnú predlohu žiadosti o vrátenie depozitu v Správe dokumentov.'));
     else if(shared&&workingKind!=='rules_template')card.append(labeled('Použiť uloženú predlohu s PDF poľami',official));
     let previewUrl=null;
@@ -1333,7 +1333,7 @@ async function renderStudentDocumentGenerator({tenant,files,target,fixedPerson=n
     prepare.onclick=async()=>{
      prepare.disabled=true;
      try{
-      const {workingDocument,fieldsForDocument,missingDocumentFields,mapPdfField,documentFields,fillOriginalStudentHouseContract}=await import('/student-house-portal/residence-document.js?v=20261128-seven-page-contract');
+      const {workingDocument,fieldsForDocument,missingDocumentFields,mapPdfField,documentFields,fillOriginalStudentHouseContract}=await import('/student-house-portal/residence-document.js?v=20261128-draft-preview');
       const [{data:answers,error},tenancies,details,approval,currentPeople]=await Promise.all([
        db.from('resident_enquiries').select('permanent_address,date_of_birth,identity_document_number,iban,nationality,telephone,parent_contact_email,school,preferred_room_type,student_submitted_at').eq('tenant_id',tenant).eq('resident_id',person.id).maybeSingle(),
        workingKind==='contract_draft'?list('tenancies',{resident_id:person.id}):[],
@@ -1368,7 +1368,7 @@ async function renderStudentDocumentGenerator({tenant,files,target,fixedPerson=n
       if(originalContract){
        if(!attachment)throw Error('Nahraj originálnu vyplniteľnú predlohu.');
        const [charges,plans,items]=await Promise.all([list('rent_charges',{resident_id:person.id}),list('installment_plans',{resident_id:person.id}),list('installment_items')]);
-       result=await fillOriginalStudentHouseContract({attachment,data,charges,plans,items,person:verifiedPerson,slug});prepared=result;
+       result=await fillOriginalStudentHouseContract({attachment,data,charges,plans,items,person:verifiedPerson,slug,draft:workingContract});prepared=result;
       }else if(official.checked){
        if(missing.length)throw Error('Chýbajú povinné údaje: '+missing.join(', '));
        const {PDFDocument,PDFTextField}=await import('https://esm.sh/pdf-lib@1.17.1');
@@ -1392,8 +1392,8 @@ async function renderStudentDocumentGenerator({tenant,files,target,fixedPerson=n
       previewUrl=URL.createObjectURL(result);
       const open=make('a','btn-secondary','Zobraziť PDF na kontrolu');open.href=previewUrl;open.target='_blank';open.rel='noopener';
       const download=make('a','btn-secondary',official.checked?'Stiahnuť vyplnenú predlohu':'Stiahnuť pracovný vzor');download.href=previewUrl;download.download=result.name;
-      preview.replaceChildren(open,download);
-      state.textContent=originalContract?'Originálna zmluva je vyplnená a pripravená na kontrolu recepciou.':missing.length?'Doplň pred schválením: '+missing.join(', '):official.checked?'Vyplnená predloha je pripravená na kontrolu.':'Pracovný vzor je pripravený na kontrolu.';
+      preview.replaceChildren(open,download);preview.scrollIntoView({block:'center',behavior:'smooth'});
+      state.textContent=originalContract?'Pracovný náhľad je pripravený na kontrolu. '+(result.reviewWarnings||[]).join(' '):missing.length?'Doplň pred schválením: '+missing.join(', '):official.checked?'Vyplnená predloha je pripravená na kontrolu.':'Pracovný vzor je pripravený na kontrolu.';
      }catch(error){state.textContent=error.message||'Predlohu sa nepodarilo vyplniť.';}
      finally{prepare.disabled=false;}
     };
@@ -2213,7 +2213,7 @@ async function renderPanel(){
        const [{data:answers,error},details,{fieldsForDocument},reviews]=await Promise.all([
         db.from('resident_enquiries').select('permanent_address,date_of_birth,identity_document_number,iban,nationality,telephone,parent_contact_email,school,preferred_room_type,student_submitted_at').eq('tenant_id',tenant).eq('resident_id',selectedId).maybeSingle(),
         list('resident_staff_details',{resident_id:selectedId}),
-        import('/student-house-portal/residence-document.js?v=20261128-seven-page-contract'),
+        import('/student-house-portal/residence-document.js?v=20261128-draft-preview'),
         list('resident_enquiry_reviews',{resident_id:selectedId})
        ]);
        if(error)throw error;
