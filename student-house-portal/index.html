@@ -49,6 +49,7 @@ body.portal-open #app .item{padding:17px 0}
 .staff-actions button{font-size:13px}
 .btn-secondary{background:#e7eef8;color:#183557}
 .btn-secondary:hover{background:#d8e5f6}
+#entryOptions a{display:flex;align-items:center;justify-content:center;min-height:48px;padding:14px 16px;border:1px solid #b9cbe0;border-radius:12px;text-align:center;text-decoration:none;font-weight:750;line-height:1.35;overflow-wrap:anywhere}#entryOptions #chooseStaff{background:#142b4d;color:white;border-color:#142b4d}#entryOptions #chooseStaff:hover{background:#24466e}
 .section-subtitle{font-size:16px;margin:21px 0 8px;font-weight:800;color:#142b4d}
 .mini-note{padding:13px 17px;border-left:3px solid #6a9acb;background:#eff5fc;border-radius:9px;color:#435f81;font-size:13px;margin-top:18px}
 .inline-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
@@ -293,6 +294,7 @@ button.staff-archive-danger:hover{background:#831b24!important;color:#fff}
  <nav id="entryOptions" aria-labelledby="entryHeading" style="display:grid;gap:12px">
   <a id="chooseStudent" class="btn-secondary" href="/student-house-portal/student/?signin=1">Študentské prihlásenie</a>
   <a id="chooseRegistration" class="btn-secondary" href="/student-house-portal/student/?view=register">Registrácia študenta</a>
+  <a id="chooseStaff" class="btn-secondary" href="/student-house-portal/admin/?signin=1">Recepcia / Administrátor</a>
 
  </nav>
 </div>
@@ -2626,7 +2628,7 @@ if(chooseEntry){
   ru:['Выберите, как продолжить','Войдите в свой аккаунт или подайте новую заявку.','Вход для студентов','Регистрация студента','Ресепшен / Администратор','Язык интерфейса'],
   uk:['Виберіть, як продовжити','Увійдіть до свого облікового запису або подайте нову заявку.','Вхід для студентів','Реєстрація студента','Рецепція / Адміністратор','Мова інтерфейсу']
  };
- const links=[['chooseStudent','student/?signin=1'],['chooseRegistration','student/?view=register']];
+ const links=[['chooseStudent','student/?signin=1'],['chooseRegistration','student/?view=register'],['chooseStaff','admin/?signin=1']];
  function renderEntryChoice(){
   translate();
   const [heading,description,...labels]=choices[lang];
