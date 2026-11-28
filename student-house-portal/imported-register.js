@@ -1,3 +1,4 @@
+import {questionnaireState} from './questionnaire-review.js?v=20261128-internal';
 import {advanceRentDueDate} from './ledger.js';
 import {downloadWorkbook} from './excel.js?v=20261127-addendum-register';
 import {chargeBalance, cents, installmentBalances} from './ledger.js';
@@ -252,7 +253,8 @@ export async function renderImportedExcel({root,db,tenant,lang,isCurrent,onBack,
    const detail=details.find(d=>d.resident_id===person.id);
    const review=reviews.find(r=>r.resident_id===person.id);
    const answers=enquiries.find(e=>e.resident_id===person.id);
-   const verifiedEnquiry=review?.review_status==='approved'&&answers?.student_submitted_at&&Date.parse(review.requested_at)>=Date.parse(answers.student_submitted_at)?answers:null;
+   const questionnaire=questionnaireState(answers,review);
+   const verifiedEnquiry=['approved','internal'].includes(questionnaire)?answers:null;
    const enquiry=verifiedEnquiry??submitted;
    const room=rooms.find(r=>r.id===stay?.room_id);
    const matching=linkedEntries.filter(e=>e.linked&&e.from===person.accommodation_from&&normalized(e.email)===normalized(person.email)&&roomNumber(e.room)===roomNumber(person.verified_room_number)&&String(e.contractNumber??'').replace(/\s/g,'')===String(person.verified_contract_number??'').replace(/\s/g,''));
@@ -281,7 +283,8 @@ export async function renderImportedExcel({root,db,tenant,lang,isCurrent,onBack,
     const contractName=normalized(person.full_name);
     const matches=sameEmail.filter(([row,v])=>{
      const name=normalized([raw(row,v,'meno'),raw(row,v,'priezvisko')].filter(Boolean).join(' '));
-     return name&&name===contractName&&roomNumber(raw(row,v,'izba'))===roomNumber(person.verified_room_number);
+     const contract=String(raw(row,v,'kód izby')||raw(row,v,'číslo zmluvy')||'').replace(/\s/g,'');
+     return name&&name===contractName&&roomNumber(raw(row,v,'izba'))===roomNumber(person.verified_room_number)&&String(raw(row,v,'od')||'')===String(person.accommodation_from||'')&&contract===String(person.verified_contract_number||'').replace(/\s/g,'');
     });
     const appended=appendRows.get(sheet.sheet_order)||[];
     const row=matches.length===1&&emailCounts.get(normalized(person.email))===1?matches[0][0]:null;
@@ -314,7 +317,7 @@ export async function renderImportedExcel({root,db,tenant,lang,isCurrent,onBack,
      'dĺžka pobytu (mesiace)':(Number(to.slice(0,4))-Number(from.slice(0,4)))*12+Number(to.slice(5))-Number(from.slice(5))+1,
      'skutočný príchod':detail?.actual_arrival_on,
      'dodatočná chladnička':typeof enquiry?.own_refrigerator==='boolean'?(enquiry.own_refrigerator?'Áno':'Nie'):null,
-     'stav registrácie':request?.status,'stav dotazníka':review?.review_status,
+     'stav registrácie':request?.status,'stav dotazníka':({internal:'Schválený – import recepciou',approved:'Schválený recepciou',pending:'Čaká na schválenie',returned:'Vrátený na opravu',missing:'Neodoslaný'})[questionnaire],
      'dátum odoslania dotazníka':answers?.student_submitted_at,'preferovaný typ izby':enquiry?.preferred_room_type,
      'stav dokumentov':files.filter(f=>f.resident_id===person.id&&f.active).map(f=>f.kind+(f.review_status?' · '+f.review_status:'')).join('\n'),
      'aktivácia profilu':person.profile_password_activated_at||'Čaká na aktiváciu',
@@ -328,8 +331,8 @@ export async function renderImportedExcel({root,db,tenant,lang,isCurrent,onBack,
     headers.forEach((label,i)=>{
      const key=normalized(label),month=monthFor(label),kind=fees.get(key);
      const entries=monthCharges.filter(c=>month?c.kind==='rent'&&c.period===month:kind&&c.kind===kind);
-     const confirmedFee=kind&&months.includes(from)&&detail?.[feeFields[kind]];
-     const value=entries.length===1?Number(entries[0].amount):confirmedFee===0||confirmedFee==='0.00'?0:data[key];
+     const confirmedFee=kind&&months.includes(from)?detail?.[feeFields[kind]]:null;
+     const value=entries.length===1?Number(entries[0].amount):confirmedFee!=null?Number(confirmedFee):data[key];
      if(['typ','typ izby'].includes(key)&&row!==null){
       const original=matches[0][1];
       const importedType=raw(row,original,'typ izby')||raw(row,original,'typ');

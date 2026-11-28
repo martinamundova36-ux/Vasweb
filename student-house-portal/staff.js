@@ -1,3 +1,4 @@
+import {questionnaireState,RECEPTION_IMPORT} from './questionnaire-review.js?v=20261128-internal';
 import {providerText,normalizeContractSymbol,isStudentHouse} from './student-house-provider.js';
 import {advanceRentDueDate} from './ledger.js';
 import {stayPeriods} from './stay-periods.js';
@@ -271,7 +272,7 @@ export async function renderStaffScreen(ctx) {
    const enquiry=byResident.get(person.id),review=reviewByResident.get(person.id);
    const submitted=Date.parse(String(enquiry?.student_submitted_at||''));
    const corrected=submitted>Date.parse(String(review?.requested_at||''));
-   questionnaireStatus.set(person.id,!Number.isFinite(submitted)?'missing':!review||corrected?'pending':review.review_status==='approved'?'approved':'returned');
+   const state=questionnaireState(enquiry,review);questionnaireStatus.set(person.id,state==='internal'?'approved':state);
   }
   select.value='pending';
  }
@@ -686,7 +687,7 @@ export async function renderStaffScreen(ctx) {
   const [roomCatalog,excelRoomType]=await Promise.all([ctx.list('rooms').catch(()=>[]),ctx.importedRoomType?.(person.id)]);
   if(!ctx.isCurrent())return;
   const assignedRoom=roomCatalog.find(x=>String(x.name||'').trim()===String(person.verified_room_number||'').trim());
-  const excelDetails=import('./imported-register.js?v=20261128-addendum-sync').then(async ({listImportedStudents})=>{
+  const excelDetails=import('./imported-register.js?v=20261128-internal-questionnaire').then(async ({listImportedStudents})=>{
      const entries=await listImportedStudents(ctx.db,ctx.tenant,[person],{includeVerified:true});
      const matches=entries.filter(entry=>entry.linked&&entry.from===person.accommodation_from&&String(entry.contractNumber??'').replace(/\s/g,'')===String(person.verified_contract_number??'').replace(/\s/g,''));
      return matches.length===1?matches[0]:null;
@@ -1052,13 +1053,14 @@ export async function renderStaffScreen(ctx) {
        reviewHint.hidden=true;
        actions.replaceChildren(receipt(label));
        if(explanation)actions.append(el('p','mini-note',explanation));
-       if(label===questionnaireApproved)void prepareDocumentFlow();
+       if(label===questionnaireApproved&&explanation!==RECEPTION_IMPORT)void prepareDocumentFlow();
        else documentFlow.replaceChildren();
       };
       const submittedAt=Date.parse(String(enquiry.student_submitted_at||''));
       const corrected=submittedAt>Date.parse(String(review?.requested_at||''));
-      if(review&&!corrected){
-       showReview(review.review_status==='approved'?questionnaireApproved:questionnaireReturned,review.correction_reason);
+      const state=questionnaireState(enquiry,review);
+      if(state==='internal'||state==='approved'||state==='returned'){
+       showReview(state==='returned'?questionnaireReturned:questionnaireApproved,review.correction_reason);
       }else{
       if(corrected)actions.append(el('p','mini-note',labels.resubmitted));
       const errorMessage=inlineError();
@@ -1129,6 +1131,19 @@ export async function renderStaffScreen(ctx) {
        }catch{fail(saveError);}finally{pendingAction=false;restore();}
       });
       actions.append(approve,errorMessage);
+      if(!enquiry.student_submitted_at&&person.active&&!person.archived_at){
+       const acceptImport=button('Potvrdiť interný dotazník z recepcie',async()=>{
+        if(!ctx.isCurrent()||pendingAction||!confirm('Potvrdzuješ, že tieto údaje boli prevzaté z dotazníka nahratého recepciou, nie z rozpracovaného dotazníka študenta?'))return;
+        pendingAction=true;acceptImport.disabled=true;
+        try{
+         const {data:live,error:readError}=await ctx.db.from('resident_enquiries').select('*').eq('tenant_id',ctx.tenant).eq('resident_id',person.id).maybeSingle();
+         if(readError||!live||live.student_submitted_at||!['gender','permanent_address','date_of_birth','nationality','identity_document_number','telephone','school'].every(k=>String(live[k]??'').trim())){fail('Interný dotazník neobsahuje základné údaje alebo ho už odoslal študent.');return;}
+         const {error}=await ctx.db.from('resident_enquiry_reviews').upsert({tenant_id:ctx.tenant,resident_id:person.id,review_status:'approved',correction_reason:RECEPTION_IMPORT,requested_at:new Date().toISOString(),reviewed_by:ctx.userId},{onConflict:'tenant_id,resident_id'}).select('review_status').single();
+         if(error)throw error;
+         questionnaireStatus.set(person.id,'approved');if(ctx.isCurrent())showReview(questionnaireApproved,RECEPTION_IMPORT);
+        }catch{fail(saveError);}finally{pendingAction=false;acceptImport.disabled=false;}
+       });actions.append(acceptImport);
+      }
       }
     }
 
