@@ -725,6 +725,24 @@ export async function renderStaffScreen(ctx) {
    finally{openAddendum.disabled=false;}
   };
 
+  if(typeof ctx.openDocumentGenerator==='function'){
+   const panel=el('details','staff-form');
+   const summary=el('summary','','Generátor zmlúv a dokumentov');
+   summary.style.cssText='font-weight:750;cursor:pointer;padding:8px 0;color:#142b4d';
+   const hint=el('p','small','Zmluva, splátkový kalendár, potvrdenie o pobyte, žiadosť o vrátenie depozitu, ubytovací poriadok a GDPR.');
+   const host=el('div');
+   panel.append(summary,hint,host);results.append(panel);
+   let loading=false,loaded=false;
+   panel.addEventListener('toggle',async()=>{
+    if(!panel.open||loading||loaded||!ctx.isCurrent())return;
+    loading=true;host.textContent='Načítavam dokumenty…';
+    try{
+     await ctx.openDocumentGenerator(person,host);
+     loaded=ctx.isCurrent()&&host.isConnected;
+    }catch(error){if(host.isConnected)host.textContent='Generátor sa nepodarilo načítať. Zatvor a znovu otvor sekciu.';}
+    finally{loading=false;}
+   });
+  }
   results.append(residentPhotoView(person,false));
   if(typeof ctx.uploadPrivateDocument==='function'){
    const title=({sk:'Nahrať profilovú fotografiu',en:'Upload profile photo',ru:'Загрузить фото профиля',uk:'Завантажити фото профілю'})[ctx.lang]||'Nahrať profilovú fotografiu';
