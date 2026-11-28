@@ -726,22 +726,39 @@ export async function renderStaffScreen(ctx) {
   };
 
   if(typeof ctx.openDocumentGenerator==='function'){
-   const panel=el('details','staff-form');
-   const summary=el('summary','','Generátor zmlúv a dokumentov');
-   summary.style.cssText='font-weight:750;cursor:pointer;padding:8px 0;color:#142b4d';
-   const hint=el('p','small','Zmluva, splátkový kalendár, potvrdenie o pobyte, žiadosť o vrátenie depozitu, ubytovací poriadok a GDPR.');
-   const host=el('div');
-   panel.append(summary,hint,host);results.append(panel);
-   let loading=false,loaded=false;
-   panel.addEventListener('toggle',async()=>{
-    if(!panel.open||loading||loaded||!ctx.isCurrent())return;
-    loading=true;host.textContent='Načítavam dokumenty…';
-    try{
-     await ctx.openDocumentGenerator(person,host);
-     loaded=ctx.isCurrent()&&host.isConnected;
-    }catch(error){if(host.isConnected)host.textContent='Generátor sa nepodarilo načítať. Zatvor a znovu otvor sekciu.';}
-    finally{loading=false;}
-   });
+   const panel=el('section','staff-form');
+   const title=el('h4','','Generátor zmlúv a dokumentov');title.style.margin='0 0 12px';
+   const actions=el('div','staff-actions');
+   actions.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px;margin:0';
+   const host=el('div');host.setAttribute('aria-live','polite');
+   const kinds=[
+    ['zmluva','Vygenerovať zmluvu'],
+    ['splatkovy-kalendar','Vygenerovať splátkový kalendár'],
+    ['potvrdenie-o-ubytovani','Vygenerovať potvrdenie o pobyte'],
+    ['ziadost-o-vratenie-depozitu','Vygenerovať žiadosť o vrátenie depozitu'],
+    ['ubytovaci-poriadok','Vygenerovať ubytovací poriadok'],
+    ['gdpr','Vygenerovať GDPR']
+   ];
+   let activeSlug='';
+   for(const [slug,label] of kinds){
+    const action=button(label,()=>{});
+    action.type='button';action.style.cssText='width:100%;white-space:normal;overflow-wrap:anywhere;min-height:44px';
+    action.setAttribute('aria-expanded','false');
+    action.onclick=async()=>{
+     if(!ctx.isCurrent())return;
+     const alreadyOpen=activeSlug===slug;
+     for(const item of actions.querySelectorAll('button'))item.setAttribute('aria-expanded','false');
+     host.replaceChildren();activeSlug='';
+     if(alreadyOpen)return;
+     activeSlug=slug;action.setAttribute('aria-expanded','true');
+     const target=el('div','');target.textContent='Načítavam dokument…';host.append(target);
+     try{
+      await ctx.openDocumentGenerator(person,target,slug);
+     }catch(error){if(target.isConnected)target.textContent='Dokument sa nepodarilo načítať. Zatvor a znovu otvor sekciu.';}
+    };
+    actions.append(action);
+   }
+   panel.append(title,actions,host);results.append(panel);
   }
   results.append(residentPhotoView(person,false));
   if(typeof ctx.uploadPrivateDocument==='function'){
