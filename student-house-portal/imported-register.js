@@ -403,13 +403,20 @@ export async function renderImportedExcel({root,db,tenant,lang,isCurrent,onBack,
  const previous=btn('←',()=>moveColumn(-1)),following=btn('→',()=>moveColumn(1));
  previous.setAttribute('aria-label',navLabels[0]);following.setAttribute('aria-label',navLabels[1]);previous.title=navLabels[0];following.title=navLabels[1];
  const position=el('span',navLabels[2]);position.className='import-position';position.setAttribute('aria-live','polite');
- nav.append(previous,position,following);
+ const editLabel=({sk:'Upraviť',en:'Edit',ru:'Изменить',uk:'Редагувати'})[lang]||'Upraviť';
+ const editSelected=btn(editLabel,()=>openSelectedEditor());editSelected.className='import-edit-selected';editSelected.style.cssText='font-size:13px;padding:8px;min-width:60px';
+ const cellEditors=new WeakMap();
+ function openSelectedEditor(){
+  if(activeCell&&scroll.contains(activeCell)&&!section.querySelector('dialog[open]'))cellEditors.get(activeCell)?.();
+ }
+ nav.append(previous,position,following,editSelected);
  let activeCell=null;
  function refreshNavigation(){
   const rows=scroll.querySelector('tbody')?.rows;
   const valid=activeCell&&scroll.contains(activeCell);
   previous.disabled=!rows?.length||(valid&&activeCell.cellIndex===0);
   following.disabled=!rows?.length||(valid&&activeCell.cellIndex===activeCell.parentElement.cells.length-1);
+  editSelected.disabled=!valid||!cellEditors.has(activeCell);
   if(!valid){position.textContent=navLabels[2];return;}
   const heading=activeCell.closest('table')?.tHead?.rows[0]?.cells[activeCell.cellIndex]?.textContent?.trim();
   position.textContent=navLabels[3]+' '+(activeCell.parentElement.sectionRowIndex+1)+' · '+(heading||String(activeCell.cellIndex+1));
@@ -440,10 +447,16 @@ export async function renderImportedExcel({root,db,tenant,lang,isCurrent,onBack,
   const cells=start.parentElement.cells;
   selectCell(cells[Math.max(0,Math.min(cells.length-1,start.cellIndex+delta))],{focus:keyboard,reveal:true});
  }
- scroll.addEventListener('pointerdown',event=>{const cell=event.target.closest?.('tbody td');if(cell)selectCell(cell);});
+ scroll.addEventListener('click',event=>{const cell=event.target.closest?.('tbody td');if(cell&&!event.target.closest?.('button'))selectCell(cell,{focus:true});});
+ scroll.addEventListener('dblclick',event=>{const cell=event.target.closest?.('tbody td');if(cell&&cellEditors.has(cell)){event.preventDefault();selectCell(cell);openSelectedEditor();}});
  scroll.addEventListener('focusin',event=>{const cell=event.target.closest?.('tbody td');if(cell)selectCell(cell);});
  scroll.addEventListener('keydown',event=>{
-  if(!['ArrowLeft','ArrowRight'].includes(event.key)||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||event.target.closest?.('input,textarea,select,[contenteditable=true]'))return;
+  if(event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||event.target.closest?.('input,textarea,select,[contenteditable=true]'))return;
+  if(['Enter','F2'].includes(event.key)&&event.target.closest?.('tbody td')&&!event.target.closest?.('button')){
+   const cell=event.target.closest('td');if(!cellEditors.has(cell))return;
+   event.preventDefault();selectCell(cell);openSelectedEditor();return;
+  }
+  if(!['ArrowLeft','ArrowRight'].includes(event.key))return;
   event.preventDefault();moveColumn(event.key==='ArrowLeft'?-1:1,true);
  });
  let selected=sheets.find(x=>x.sheet_name===focus?.sheet)||sheets.find(x=>x.sheet_name===(focus?.year===2027?'od 02 2027':'od 09 2026'))||sheets[0];
@@ -510,7 +523,10 @@ export async function renderImportedExcel({root,db,tenant,lang,isCurrent,onBack,
    const item={tenant_id:tenant,source_sha:sha,sheet_order:sheet.sheet_order,row_number:row,column_number:i+1,value:newValue??'',note:note.value};
    const {error}=await db.from('student_house_excel_import_edits').upsert(item,{onConflict:'tenant_id,source_sha,sheet_order,row_number,column_number'});
    if(error){status.textContent=w[10];save.disabled=false;return;}
-   edits.set(sheet.sheet_order+':'+row+':'+(i+1),item);dialog.close();paint();
+   edits.set(sheet.sheet_order+':'+row+':'+(i+1),item);
+   const left=scroll.scrollLeft,top=scroll.scrollTop;
+   dialog.close();paint(row,i);scroll.scrollLeft=left;scroll.scrollTop=top;
+   if(activeCell)selectCell(activeCell,{focus:true,reveal:true});
   };
  }
  function editVerifiedFees({person,detail}){
@@ -637,7 +653,7 @@ export async function renderImportedExcel({root,db,tenant,lang,isCurrent,onBack,
    results.append(action);
   }
  }
- function paint(focusedRow){
+ function paint(focusedRow,focusedColumn){
   for(const [id,t] of tabButtons){const active=id===selected.sheet_order;t.setAttribute('aria-pressed',String(active));t.style.background=active?'#142b4d':'#ffffff';t.style.color=active?'#ffffff':'#142b4d';t.style.border='1px solid #142b4d';}
   const q=searchText(search.value),hits=findRows(q);
   paintResults(q,hits);
@@ -664,7 +680,9 @@ export async function renderImportedExcel({root,db,tenant,lang,isCurrent,onBack,
    for(const i of visibleColumns){
     const cell=el('td'),n=noteFor(sheet,row,i),v=i===toIndex?stay.to:actual[i],month=monthFor(header[i]);
     const synced=syncedCells.has(cellKey(sheet,row,i))&&!(month&&importedPayment(values[i]));
-    const control=writable&&!synced&&typeof row==='number'?btn(v??'',()=>edit(sheet,row,i,values[i])):el('span',v??'');
+    const control=el('span',v??'');control.style.cssText='display:block;min-height:18px;cursor:cell';
+    cell.tabIndex=-1;
+    if(writable&&!synced&&typeof row==='number')cellEditors.set(cell,()=>edit(sheet,row,i,values[i]));
     if(month){
      const state=rentState(month,values[i],receipt,stay,today,v,n);
      cell.style.backgroundColor=rentColors[state];control.title=rentLabels[state];
@@ -681,7 +699,7 @@ export async function renderImportedExcel({root,db,tenant,lang,isCurrent,onBack,
    }
   }
   count.textContent=w[11]+': '+shown+' / '+rows.length;activeCell=null;scroll.replaceChildren(table);refreshNavigation();
-  if(target){target.focus({preventScroll:true});const cell=target.cells[visibleColumns.indexOf(roomIndex)]??target.cells[0];(cell??target).scrollIntoView({block:'center',inline:'nearest'});if(cell)selectCell(cell);}
+  if(target){target.focus({preventScroll:true});const cell=target.cells[visibleColumns.indexOf(focusedColumn??roomIndex)]??target.cells[0];(cell??target).scrollIntoView({block:'center',inline:'nearest'});if(cell)selectCell(cell);}
  }
  section.append(style,el('h3',w[0]),tools,el('p',syncError?'Údaje zo systému sa nepodarilo načítať. Zobrazené sú pôvodné hodnoty.':syncedCells.size?'Kalendáre na kontrolu: '+missingCalendars+'.':'Evidencia zatiaľ nemá overené údaje študentov zo systému.'),el('p','Modrá – zaplatené · Červená – treba zaplatiť · Zelená – ubytovanie pred splatnosťou · Biela – mimo obdobia ubytovania'),tabs,filterBar,results,count,scroll,nav);root.append(section);const searchChanged=()=>paint();search.addEventListener('input',searchChanged);stayFilter.onchange=searchChanged;paint();return true;
 }
