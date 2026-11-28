@@ -806,7 +806,7 @@ export async function renderStaffScreen(ctx) {
   const missingVerified=({sk:'Recepcia ešte nepotvrdila',en:'Not yet verified by reception',ru:'Ещё не подтверждено',uk:'Ще не підтверджено'})[ctx.lang];
   staffFacts.append(el('h4','section-subtitle',verifiedTitle));
   results.append(staffFacts);
-  const excelDetails=import('./imported-register.js?v=20261127-sk-addendum').then(async ({listImportedStudents})=>{
+  const excelDetails=import('./imported-register.js?v=20261128-profile-documents').then(async ({listImportedStudents})=>{
      const entries=await listImportedStudents(ctx.db,ctx.tenant,[person],{includeVerified:true});
      const matches=entries.filter(entry=>entry.linked&&entry.from===person.accommodation_from);
      return matches.length===1?matches[0]:null;

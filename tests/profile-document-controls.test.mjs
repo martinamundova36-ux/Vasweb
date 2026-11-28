@@ -28,6 +28,7 @@ await render({tenant,files:[{id:'synthetic-template',kind:'gdpr_template',active
 assert.equal([...target.querySelectorAll('button')].find(b=>b.textContent==='Vygenerovať').disabled,false);
 assert.equal([...target.querySelectorAll('button')].find(b=>b.textContent==='Uložiť do profilu').disabled,true);
 assert.ok(!html.includes('if(staff)await renderStudentDocumentGenerator'));
+assert.ok(!readFileSync('student-house-portal/imported-register.js','utf8').includes('attachAccommodationAddendum'),'Excel must not expose a duplicate generator');
 console.log('PASS: fixed-profile scope, missing originals block all 5 document types, language selector, schedule entry and save guard.');
 // The adapter must leave the approved addendum and all dependencies byte-identical.
 import {execFileSync} from 'node:child_process';

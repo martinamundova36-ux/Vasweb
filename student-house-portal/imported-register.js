@@ -1,4 +1,3 @@
-import {attachAccommodationAddendum} from './accommodation-addendum.js?v=20261127-sk-addendum';
 import {advanceRentDueDate} from './ledger.js';
 import {downloadWorkbook} from './excel.js?v=20261127-addendum-register';
 import {chargeBalance, cents, installmentBalances} from './ledger.js';
@@ -585,25 +584,6 @@ export async function renderImportedExcel({root,db,tenant,lang,isCurrent,onBack,
     }else if(synced){control.title='Údaj zo systému / Synchronized field';cell.style.boxShadow='inset 3px 0 #17643c';}
     control.className='import-cell';if(n){control.title=month?control.title+' · '+n:n;control.append(el('span',' •'));control.lastChild.className='import-comment';}
     cell.append(control);
-    if(hasStayDates&&i===roomIndex){
-     cell.classList.add("import-room");
-     const name=[actual[indexOf('meno')],actual[indexOf('priezvisko')]].map(v=>String(v??'').trim()).filter(Boolean).join(' ');
-     const contract=actual[indexOf('kód izby')]||actual[indexOf('číslo zmluvy')];
-     const resident=residentRows.get(cellKey(sheet,row,0));
-     const rent=resident?.stay?.rent??String(actual[indexOf('splátky')]??'').replace(',','.');
-     if(name){
-      const binding=writable?addendumBinding(db,tenant,sha,sheet,row,edits,sheets):{};
-      const stored=binding.saveAddendum;
-      if(stored)binding.saveAddendum=async data=>{await stored(data);paint();};
-      attachAccommodationAddendum(cell,{...binding,name,contract,room:String(v||''),roomType:actual[indexOf('typ izby')]||actual[indexOf('typ')],email:actual[indexOf('email')],address:actual[indexOf('trvalé bydlisko')],birth:actual[indexOf('dátum narodenia')],nationality:actual[indexOf('národnosť')],identity:actual[indexOf('číslo op alebo pasu')],phone:actual[indexOf('tel.č.')],parent:actual[indexOf('kontakt rodiča')],school:actual[indexOf('vysoká škola')],iban:actual[indexOf('iban študenta')],originalEnd:actual[toIndex],rent},tenant);
-      const addendumButton=cell.lastElementChild;
-      if(addendumButton!==control){
-       addendumButton.title=addendumButton.textContent;
-       addendumButton.setAttribute('aria-label',addendumButton.textContent);
-       addendumButton.textContent='Dodatok';
-      }
-     }
-    }
     tr.append(cell);
    }
    if(extraHeaders.has(sheet.sheet_order)){const cell=tr.insertCell(),resident=residentRows.get(cellKey(sheet,row,0));
