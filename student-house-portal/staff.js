@@ -696,7 +696,16 @@ export async function renderStaffScreen(ctx) {
   results.append(el('h3','',person.full_name));
   const addendumHost=el('div','staff-actions');
   const openAddendum=button('Vygenerovať dodatok',()=>{});
-  addendumHost.append(openAddendum);results.append(addendumHost);
+  addendumHost.append(openAddendum);
+  const documentTopRow=el('div');
+  documentTopRow.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:13px 0;align-items:stretch';
+  const contractSlot=el('div','staff-actions');
+  if(typeof ctx.openDocumentGenerator==='function'){
+   addendumHost.style.cssText='display:grid;margin:0;min-width:0';
+   contractSlot.style.cssText='display:grid;margin:0;min-width:0';
+   openAddendum.style.cssText='width:100%;min-height:44px;white-space:normal;overflow-wrap:anywhere';
+   documentTopRow.append(addendumHost,contractSlot);results.append(documentTopRow);
+  }else results.append(addendumHost);
   openAddendum.onclick=async ()=>{
    openAddendum.disabled=true;
    try{
@@ -740,6 +749,7 @@ export async function renderStaffScreen(ctx) {
     ['gdpr','Vygenerovať GDPR']
    ];
    let activeSlug='';
+   const documentButtons=[];
    for(const [slug,label] of kinds){
     const action=button(label,()=>{});
     action.type='button';action.style.cssText='width:100%;white-space:normal;overflow-wrap:anywhere;min-height:44px';
@@ -747,7 +757,7 @@ export async function renderStaffScreen(ctx) {
     action.onclick=async()=>{
      if(!ctx.isCurrent())return;
      const alreadyOpen=activeSlug===slug;
-     for(const item of actions.querySelectorAll('button'))item.setAttribute('aria-expanded','false');
+     for(const item of documentButtons)item.setAttribute('aria-expanded','false');
      host.replaceChildren();activeSlug='';
      if(alreadyOpen)return;
      activeSlug=slug;action.setAttribute('aria-expanded','true');
@@ -756,7 +766,8 @@ export async function renderStaffScreen(ctx) {
       await ctx.openDocumentGenerator(person,target,slug);
      }catch(error){if(target.isConnected)target.textContent='Dokument sa nepodarilo načítať. Zatvor a znovu otvor sekciu.';}
     };
-    actions.append(action);
+    documentButtons.push(action);
+    if(slug==='zmluva')contractSlot.append(action);else actions.append(action);
    }
    panel.append(title,actions,host);results.append(panel);
   }
