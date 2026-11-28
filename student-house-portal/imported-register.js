@@ -36,6 +36,15 @@ const monthFor=value=>{
 const currentDate=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Bratislava'}).format(new Date());
 const isoDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(value??'')?value:'';
 const effectiveEnd=(original,extension)=>isoDate(extension)>isoDate(original)?extension:original;
+// The additional actual-arrival column is a view of the original PRÍCHOD
+// whenever no separately verified or edited actual arrival is available.
+// A deliberate edit (including clearing the value) is retained.
+export function resolveActualArrival(verified,edit,original,legacy){
+ if(verified!==null&&verified!==undefined&&verified!=='')return verified;
+ if(edit!==undefined)return edit.value??'';
+ if(original!==null&&original!==undefined&&String(original).trim()!=='')return original;
+ return legacy??'';
+}
 const importedPayment=value=>/^\d+(?:[.,]\d{1,2})?$/.test(String(value??'').trim())&&Number(String(value).replace(',','.'))>0;
 const rentColors={paid:'#bfdbfe',due:'#fecaca',covered:'#bbf7d0',vacant:'#ffffff'};
 const rentLabels={paid:'Nájom zaplatený',due:'Nájom treba zaplatiť',covered:'Ubytovanie · pred splatnosťou',vacant:'Mimo obdobia ubytovania'};
@@ -166,7 +175,9 @@ export async function listImportedStudents(db,tenant,profiles,{includeVerified=f
      entry.addendumTo=explicit;entry.addendumFrom=get('dodatok od');entry.addendumNumber=get('dodatok č.');entry.addendumRent=get('nájomné podľa dodatku');
     }
    }else if(entry.to&&to&&entry.to!==to)continue;
-   const arrival=get('skutočný príchod')||get('príchod');
+   const actualIndex=fullHeader.findIndex(h=>normalized(h)==='skutočný príchod');
+   const actualEdit=actualIndex>=0?edits.get(sheet.sheet_order+':'+row+':'+(actualIndex+1)):undefined;
+   const arrival=String(resolveActualArrival(undefined,actualEdit,actualIndex>=0?values[actualIndex]:undefined,get('príchod'))??'').trim();
    if(/^\d{4}-\d{2}-\d{2}$/.test(arrival)&&!entry.actualArrival)entry.actualArrival=arrival;
    entry.roomType||=get('typ izby')||get('typ');
    entry.from||=from;entry.to||=to;entry.contractNumber||=contractNumber;
@@ -309,7 +320,7 @@ export async function renderImportedExcel({root,db,tenant,lang,isCurrent,onBack,
     const data={
      izba:row===null?person.verified_room_number:null,'typ izby':room?.category,'typ':room?.category,
      meno:first,priezvisko:last,email:person.email,'národnosť':enquiry?.nationality??detail?.nationality,
-     príchod:submitted?.preferred_from,pohlavie:enquiry?.gender,'tel.č.':enquiry?.telephone,od:person.accommodation_from,do:row===null?effectiveTo:null,
+     príchod:row===null?detail?.actual_arrival_on:null,pohlavie:enquiry?.gender,'tel.č.':enquiry?.telephone,od:person.accommodation_from,do:row===null?effectiveTo:null,
      'kód izby':detail?.room_code,'číslo zmluvy':person.verified_contract_number,
      'dátum narodenia':enquiry?.date_of_birth,'trvalé bydlisko':enquiry?.permanent_address,
      'číslo op alebo pasu':enquiry?.identity_document_number,'kontakt rodiča':enquiry?.parent_contact_email,
@@ -465,8 +476,20 @@ export async function renderImportedExcel({root,db,tenant,lang,isCurrent,onBack,
  let selected=sheets.find(x=>x.sheet_name===focus?.sheet)||sheets.find(x=>x.sheet_name===(focus?.year===2027?'od 02 2027':'od 09 2026'))||sheets[0];
  search.value=focus?.search??focus?.room??'';
  const tabButtons=new Map();
+ const importedRowsBySheet=new Map(sheets.map(sheet=>[sheet.sheet_order,new Map(sheet.payload.rows)]));
+ const arrivalColumnsBySheet=new Map(sheets.map(sheet=>{
+  const headers=importHeaders(sheet);
+  return [sheet.sheet_order,{actual:headers.findIndex(h=>normalized(h)==='skutočný príchod'),legacy:headers.findIndex(h=>normalized(h)==='príchod')}];
+ }));
  const get=(sheet,row,i,value)=>{
   const key=cellKey(sheet,row,i),edit=edits.get(key);
+  const arrival=arrivalColumnsBySheet.get(sheet.sheet_order);
+  if(i===arrival?.actual&&i>=0){
+   const raw=importedRowsBySheet.get(sheet.sheet_order)?.get(row);
+   const legacyEdit=arrival.legacy>=0?edits.get(cellKey(sheet,row,arrival.legacy)):undefined;
+   const legacy=arrival.legacy>=0?(legacyEdit!==undefined?legacyEdit.value:raw?.[arrival.legacy]):undefined;
+   return resolveActualArrival(syncedCells.get(key),edit,value,legacy);
+  }
   if(monthFor(sheet.payload.rows[0][1][i])&&importedPayment(value))return edit?edit.value:value;
   return syncedCells.get(key)??(edit?edit.value:value??'');
  };
