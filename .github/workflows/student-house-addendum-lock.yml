@@ -1,0 +1,39 @@
+name: Student House final document lock
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  addendum-lock:
+    name: student-house-addendum-lock
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify final addendum and its direct dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          failed=0
+          while read -r expected file; do
+            actual="$(git hash-object -- "$file" 2>/dev/null || true)"
+            if [[ "$actual" != "$expected" ]]; then
+              echo "::error file=$file::Locked final addendum dependency changed or missing. Owner approval and a new reviewed baseline are required."
+              failed=1
+            else
+              echo "Verified: $file"
+            fi
+          done <<'LOCKED'
+          f8dda0c260a9af6d212a4d099f87d2611d302d85 student-house-portal/accommodation-addendum.js
+          8caf85cbe740fba350786ca183f87431daaee772 student-house-portal/installment-document.js
+          89cf28d69e45f36e21c765a7c40701aee5e01004 student-house-portal/excel.js
+          f78640027b46671632bb1abe7ea129b08bcc6803 student-house-portal/ledger.js
+          70c3ea4ae42bd59bc9352c869819fc4114f6bfd5 student-house-portal/student-house-provider.js
+          512c816313b436cc609e71bdaa7b9f88957883d2 student-house-portal/student-house-document-logo.png
+          LOCKED
+          exit "$failed"
