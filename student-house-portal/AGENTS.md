@@ -9,3 +9,6 @@ Pri akejkoľvek úprave portálu zachovaj všetky pôvodné hárky, riadky, stĺ
 - Ak jeden zdroj zlyhá, ostatné dostupné zdroje a pôvodné bunky sa musia zobraziť; chýbajúce finančné dáta sa nesmú zobraziť ako nulový dlh či nulová úhrada.
 - Webová tabuľka a export používajú rovnaké hodnoty. Zachovaj výber bunky a navigáciu. Osobné údaje nikdy neukladaj do GitHubu, testovacích fixture ani verejných logov; testy používajú vymyslené údaje.
 - Pred označením opravy za hotovú spusti testy úplnosti, existujúce regresné testy a over produkčnú administráciu. Neobchádzaj neúspešné testy ani uzamknuté dokumenty. GitHub commit sám osebe nepotvrdzuje nasadenie.
+
+## Aktuálna etapa: interná recepcia
+Študentské účty zatiaľ neaktivovať, neposielať pozvánky ani e-maily študentom. Existujúcich študentov s interne schváleným dotazníkom evidovať ako historickú Excel evidenciu, nie ako novú registráciu. Ak nemajú databázové predpisy, zobraz stav nepreneseného splátkového plánu; nevytváraj predpisy ani úhrady bez overených podkladov. Zobraz pôvodný aj aktuálny koniec pobytu; neznáme číslo alebo dátum dodatku nevymýšľaj.

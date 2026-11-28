@@ -51,7 +51,7 @@ const rentLabels={paid:'Nájom zaplatený',due:'Nájom treba zaplatiť',covered:
 const feeFields={deposit:'deposit_eur',administration_fee:'administration_fee_eur',refrigerator_fee:'refrigerator_fee_eur',verification_fee:'verification_fee_eur'};
 const fees=new Map([['depozit','deposit'],['admin. poplatok','administration_fee'],['poplatok chladnička','refrigerator_fee'],['overovací poplatok','verification_fee']]);
 const addendumColumns=['Dodatok č.','Dodatok od','Dodatok do','Nájomné podľa dodatku'];
-const extraColumns=['Číslo zmluvy','Dátum narodenia','Trvalé bydlisko','Číslo OP alebo pasu','Kontakt rodiča','Vysoká škola','IBAN študenta','Dĺžka pobytu (mesiace)','Skutočný príchod','Dodatočná chladnička','Stav registrácie','Stav dotazníka','Dátum odoslania dotazníka','Stav dokumentov','Aktivácia profilu','Preferovaný typ izby','Interné poznámky recepcie','Predpísané v období (€)','Priradené úhrady v období (€)','Zostáva uhradiť v období (€)','Nedoplatok po splatnosti (€)','Nepriradené prijaté platby (€)','Splatnosti a úhrady v období','Stav kalendára'];
+const extraColumns=['Číslo zmluvy','Dátum narodenia','Trvalé bydlisko','Číslo OP alebo pasu','Kontakt rodiča','Vysoká škola','IBAN študenta','Dĺžka pobytu (mesiace)','Pôvodný koniec zmluvy','Aktuálny koniec pobytu','Skutočný príchod','Dodatočná chladnička','Stav registrácie','Stav dotazníka','Dátum odoslania dotazníka','Stav dokumentov','Aktivácia profilu','Preferovaný typ izby','Interné poznámky recepcie','Predpísané v období (€)','Priradené úhrady v období (€)','Zostáva uhradiť v období (€)','Nedoplatok po splatnosti (€)','Nepriradené prijaté platby (€)','Splatnosti a úhrady v období','Stav kalendára'];
 const words={
  sk:['Excel evidencia ubytovania','Späť do administrácie','','Hľadať podľa mena, priezviska alebo izby','Stiahnuť Excel','Upraviť bunku','Hodnota','Poznámka','Uložiť','Zrušiť','Uloženie zlyhalo.','Riadkov','Importovaná evidencia'],
  en:['Accommodation register','Back to administration','','Search by first name, surname or room','Download Excel','Edit cell','Value','Note','Save','Cancel','Could not save.','Rows','Imported register'],
@@ -275,13 +275,16 @@ export async function renderImportedExcel({root,db,tenant,lang,isCurrent,onBack,
    const enquiry=verifiedEnquiry??submitted;
    const room=rooms.find(r=>r.id===stay?.room_id);
    const matching=linkedEntries.filter(e=>e.linked&&e.from===person.accommodation_from&&normalized(e.email)===normalized(person.email)&&roomNumber(e.room)===roomNumber(person.verified_room_number)&&String(e.contractNumber??'').replace(/\s/g,'')===String(person.verified_contract_number??'').replace(/\s/g,''));
-   const effectiveTo=matching.length===1?effectiveEnd(person.accommodation_to,matching[0].effectiveTo):person.accommodation_to;
+   const linked=matching.length===1?matching[0]:null;
+   const effectiveTo=linked?effectiveEnd(person.accommodation_to,linked.effectiveTo):person.accommodation_to;
+   const historical=questionnaire==='internal'&&!!linked;
    const from=String(person.accommodation_from??'').slice(0,7),to=String(effectiveTo??'').slice(0,7);
    if(!from||!to||!person.verified_room_number||!normalized(person.email))continue;
    let schedule=[],calendarStatus='Pripravený';
    try{
     if(!financeAvailable)throw Error('Finančné údaje dočasne nedostupné.');
-    schedule=buildStudentHouseSchedule({accommodation_from:person.accommodation_from,accommodation_to:person.accommodation_to,monthly_rent:stay?.rent,deposit:detail?.deposit_eur,admin_fee:detail?.administration_fee_eur,refrigerator_fee:detail?.refrigerator_fee_eur,verification_fee:detail?.verification_fee_eur},own,plans,items,person.id);
+    if(historical&&!own.length){calendarStatus='Historická evidencia Excel – splátkový plán zatiaľ neprenesený';}
+    else schedule=buildStudentHouseSchedule({accommodation_from:person.accommodation_from,accommodation_to:person.accommodation_to,monthly_rent:stay?.rent,deposit:detail?.deposit_eur,admin_fee:detail?.administration_fee_eur,refrigerator_fee:detail?.refrigerator_fee_eur,verification_fee:detail?.verification_fee_eur},own,plans,items,person.id);
    }catch(error){calendarStatus=error.message;missingCalendars++;}
    const names=String(person.full_name??'').trim().split(/\s+/);
    const first=request?.first_name??names[0],last=request?.last_name??names.slice(1).join(' ');
@@ -333,14 +336,16 @@ export async function renderImportedExcel({root,db,tenant,lang,isCurrent,onBack,
      'číslo op alebo pasu':enquiry?.identity_document_number,'kontakt rodiča':enquiry?.parent_contact_email,
      'vysoká škola':enquiry?.school,'iban študenta':enquiry?.iban,
      'dĺžka pobytu (mesiace)':(Number(to.slice(0,4))-Number(from.slice(0,4)))*12+Number(to.slice(5))-Number(from.slice(5))+1,
-     'skutočný príchod':detail?.actual_arrival_on,
+     'pôvodný koniec zmluvy':person.accommodation_to,'aktuálny koniec pobytu':effectiveTo,
+     'dodatok č.':linked?.addendumNumber,'dodatok od':linked?.addendumFrom,'dodatok do':linked?.addendumTo,'nájomné podľa dodatku':linked?.addendumRent,
+     'skutočný príchod':detail?.actual_arrival_on??linked?.actualArrival,
      'dodatočná chladnička':typeof enquiry?.own_refrigerator==='boolean'?(enquiry.own_refrigerator?'Áno':'Nie'):null,
-     'stav registrácie':request?.status,'stav dotazníka':hasSource('resident_enquiries')&&hasSource('resident_enquiry_reviews')?({internal:'Schválený – import recepciou',approved:'Schválený recepciou',pending:'Čaká na schválenie',returned:'Vrátený na opravu',missing:'Neodoslaný'})[questionnaire]:null,
+     'stav registrácie':historical?'Existujúci študent – interná evidencia':request?.status,'stav dotazníka':hasSource('resident_enquiries')&&hasSource('resident_enquiry_reviews')?({internal:'Schválený – import recepciou',approved:'Schválený recepciou',pending:'Čaká na schválenie',returned:'Vrátený na opravu',missing:'Neodoslaný'})[questionnaire]:null,
      'dátum odoslania dotazníka':answers?.student_submitted_at,'preferovaný typ izby':enquiry?.preferred_room_type,
      'stav dokumentov':hasSource('residence_portal_files')?files.filter(f=>f.resident_id===person.id&&f.active).map(f=>f.kind+(f.review_status?' · '+f.review_status:'')).join('\n'):null,
-     'aktivácia profilu':person.profile_password_activated_at||'Čaká na aktiváciu',
+     'aktivácia profilu':person.profile_password_activated_at||(historical?'Neaktivovaný – interná evidencia':'Čaká na aktiváciu'),
      'predpísané v období (€)':monthCharges.length?total/100:null,'priradené úhrady v období (€)':monthCharges.length?paid/100:null,
-     'zostáva uhradiť v období (€)':monthCharges.length?Math.max(0,total-paid)/100:null,'nepriradené prijaté platby (€)':financeAvailable?unallocated/100:null,
+     'zostáva uhradiť v období (€)':monthCharges.length?Math.max(0,total-paid)/100:null,'nepriradené prijaté platby (€)':financeAvailable&&(!historical||own.length||ownPayments.length)?unallocated/100:null,
      'nedoplatok po splatnosti (€)':monthCharges.length?sum(dueDetails.filter(i=>i.due_on<today),i=>i.remaining)/100:null,
      'splatnosti a úhrady v období':dueDetails.sort((a,b)=>a.due_on.localeCompare(b.due_on)).map(i=>i.due_on+' · '+i.description+' · '+i.amount+' € · prijaté '+(i.paid/100).toFixed(2)+' €').join('\n'),
      splátky:monthSchedule.filter(i=>plans.some(p=>p.charge_id===i.id)).map(i=>i.due_on+' · '+i.amount+' €').join('\n'),
@@ -508,7 +513,9 @@ export async function renderImportedExcel({root,db,tenant,lang,isCurrent,onBack,
  const noteRows=()=>sheets.flatMap(sheet=>Object.entries(sheet.payload.comments||{}).map(([ref,note])=>[sheet.sheet_name,ref,note]));
  function rowStay(header,values){
   const read=label=>values[header.findIndex(value=>normalized(value)===label)];
-  return {from:read('od'),to:effectiveEnd(read('do'),read('dodatok do')),extensionFrom:read('dodatok od'),extensionTo:read('dodatok do'),originalTo:read('do')};
+  const originalTo=read('pôvodný koniec zmluvy')||read('do');
+  const extensionTo=effectiveEnd(read('dodatok do'),read('aktuálny koniec pobytu'));
+  return {from:read('od'),to:effectiveEnd(effectiveEnd(read('do'),extensionTo),originalTo),extensionFrom:read('dodatok od'),extensionTo,originalTo};
  }
  function rentState(month,original,receipt,stay,today,edited,note){
   const cashReceipt=importedPayment(edited)&&/^Uhradené v hotovosti \d{2}\.\d{2}\.\d{4} · faktúra \d+ · nájom (\d{2})\/(\d{4})$/i.exec(note??'');
