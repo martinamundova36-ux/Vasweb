@@ -295,3 +295,4 @@ jobs:
           fi
 # Recovery requested 2026-11-20: recheck missing daily article with existing publication gates; no gates relaxed.
 # Recovery requested 2026-11-24: retry existing daily pipeline with all publication gates intact.
+# Recovery requested 2026-11-29: retry existing daily pipeline with all publication gates intact.
