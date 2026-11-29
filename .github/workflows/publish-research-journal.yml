@@ -1,63 +1,6 @@
 name: WEBU Journal - automatické SK/EN články
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/scripts/free_journal.py'
-      - '.github/scripts/link_journal_articles.py'
-      - '.github/scripts/editorial_briefs.py'
-      - '.github/scripts/ai_journal_writer.py'
-      - '.github/scripts/journal_quality.py'
-      - '.github/scripts/journal_business_relevance.py'
-      - '.github/scripts/journal_url.py'
-      - '.github/scripts/auto_publish_verified.py'
-      - '.github/scripts/journal_approval.py'
-      - 'scripts/test_journal_approval.py'
-      - '.github/scripts/journal_daily_status.py'
-      - 'scripts/test_journal_daily_delivery.py'
-      - '.github/scripts/verify_free_deploy.py'
-      - '.github/scripts/pages_api.py'
-      - 'scripts/test_pages_api.py'
-      - '.github/workflows/publish-research-journal.yml'
-      - 'journal-config.json'
-      - 'journal-images.json'
-      - 'journal-editorial.css'
-      - 'journal-metodika*.html'
-      - 'journal-reports/journal-audit-register.json'
-      - 'journal-images.css'
-      - 'assets/journal/**'
-      - '.github/scripts/journal_images.py'
-      - '.github/scripts/repair_journal_photos.py'
-      - '.github/scripts/journal_review_records.py'
-      - 'scripts/journal_image_audit.py'
-      - 'scripts/test_free_journal.py'
-      - 'scripts/test_journal_quality.py'
-      - 'scripts/apply_journal_business_review.py'
-      - 'scripts/test_journal_url.py'
-      - 'scripts/journal_legacy_copyedit.py'
-      - 'journal-drafts/*.json'
-  schedule:
-    - cron: '7,27,47 6-11 * * *'
-      timezone: 'Europe/Bratislava'
-  issue_comment:
-    types: [created]
   workflow_dispatch:
-    inputs:
-      action:
-        description: 'draft = pripraviť a automaticky publikovať vhodné abstraktové prehľady; publish = staré ručné články; deploy = obnova; notify-test = test správy'
-        type: choice
-        options: [draft, publish, deploy, notify-test]
-        default: draft
-        required: true
-      draft_id:
-        description: 'Presné ID z journal-drafts/; povinné iba pre publish'
-        type: string
-        required: false
-      resend_notice:
-        description: 'Iba notify-test: výslovne poslať nový skrátený testovací e-mail'
-        type: boolean
-        default: false
-        required: false
 permissions:
   contents: read
 concurrency:
