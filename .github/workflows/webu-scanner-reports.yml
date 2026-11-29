@@ -1,11 +1,6 @@
 name: WEBU Scanner - Lighthouse reports
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/webu-scanner-reports.yml']
-  schedule:
-    - cron: '35 5 * * *'
 permissions:
   contents: read
 concurrency:
