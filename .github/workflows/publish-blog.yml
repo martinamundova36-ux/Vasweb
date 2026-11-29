@@ -1,7 +1,6 @@
 name: Publikovať WEBU blog
 on:
-  issues:
-    types: [opened]
+  workflow_dispatch:
 permissions:
   contents: write
   issues: read
