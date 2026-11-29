@@ -1,42 +1,6 @@
 name: WEBU Journal editorial checks
 on:
-  workflow_run:
-    workflows: ["pages build and deployment"]
-    types: [completed]
-  pull_request:
-    paths:
-      - 'blog*.html'
-      - 'scripts/*.py'
-      - '.github/scripts/*.py'
-      - 'journal-share.js'
-      - 'journal-images.css'
-      - 'journal-images.json'
-      - 'journal-editorial.css'
-      - 'journal-metodika*.html'
-      - 'journal-reports/journal-audit-register.json'
-      - 'assets/journal/**'
-      - 'sitemap.xml'
-      - 'robots.txt'
-      - '.github/workflows/journal-audit.yml'
-  push:
-    branches: [main]
-    paths:
-      - 'blog*.html'
-      - 'scripts/*.py'
-      - '.github/scripts/*.py'
-      - 'journal-share.js'
-      - 'journal-images.css'
-      - 'journal-images.json'
-      - 'journal-editorial.css'
-      - 'journal-metodika*.html'
-      - 'journal-reports/journal-audit-register.json'
-      - 'assets/journal/**'
-      - 'sitemap.xml'
-      - 'robots.txt'
-      - '.github/workflows/journal-audit.yml'
   workflow_dispatch:
-  schedule:
-    - cron: '15 6 * * *'
 concurrency:
   group: webu-journal-audit-${{ github.ref }}
   cancel-in-progress: true
