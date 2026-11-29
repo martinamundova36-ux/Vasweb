@@ -4144,6 +4144,70 @@
         "1280": "81addc1f1c6514799cd2ff10b01f2b07700c7f08473115d427d6784ad813c2c2",
         "social": "6526f4e681f36b355260a71f4b2b063a63fe2ca8c180a4ac0f784a9470cd6837"
       }
+    },
+    {
+      "id": "commons-be40dcaca84c28",
+      "provider": "Wikimedia Commons",
+      "provider_id": "97567595",
+      "source_page": "https://commons.wikimedia.org/wiki/File:Tendencia_Anual_de_Ventas_de_la_Soluci%C3%B3n_Past2Future_Business_Intelligence.jpg",
+      "download_url": "https://upload.wikimedia.org/wikipedia/commons/6/67/Tendencia_Anual_de_Ventas_de_la_Soluci%C3%B3n_Past2Future_Business_Intelligence.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+      "creator": "Usrdewiki",
+      "license": "CC BY-SA 4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "commercial_use_verified_at": "2026-11-29",
+      "original_sha256": "155e26949ec36fb0d786b0ca80d16b79edf40e0784d2a87e699c5768f95e706f",
+      "topics": [
+        "data"
+      ],
+      "alt": {
+        "sk": "Analytická práca s dátami na počítači",
+        "en": "Data analysis on a computer"
+      },
+      "width": 1280,
+      "height": 720,
+      "files": {
+        "640": "/assets/journal/commons-be40dcaca84c28-640.webp",
+        "1280": "/assets/journal/commons-be40dcaca84c28-1280.webp",
+        "social": "/assets/journal/commons-be40dcaca84c28-social.jpg"
+      },
+      "illustrative": true,
+      "optimized_sha256": {
+        "640": "ca56e24e6b85488e18800e508e9725e379d36697ae7fa4e38cac1ccace95a6aa",
+        "1280": "fc550f3ccc26e737681174a5ad2c3b95949a0e9cc8fb5765444510c8c958837a",
+        "social": "1c5ac926ebb40e69e5cf128e61fa8e7203f652f07924a307a5d3e917454d4c1e"
+      }
+    },
+    {
+      "id": "commons-ff2be271e17feb",
+      "provider": "Wikimedia Commons",
+      "provider_id": "97567592",
+      "source_page": "https://commons.wikimedia.org/wiki/File:Qu%C3%A9_Productos_se_Venden_Juntos_de_la_Soluci%C3%B3n_Past2Future_Business_Intelligence.jpg",
+      "download_url": "https://upload.wikimedia.org/wikipedia/commons/d/df/Qu%C3%A9_Productos_se_Venden_Juntos_de_la_Soluci%C3%B3n_Past2Future_Business_Intelligence.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+      "creator": "Usrdewiki",
+      "license": "CC BY-SA 4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "commercial_use_verified_at": "2026-11-29",
+      "original_sha256": "862e72000e0b1973c7006a4d91c5dfdca9eb2df78a1bc6ddc695d3c3d2278598",
+      "topics": [
+        "data"
+      ],
+      "alt": {
+        "sk": "Analytická práca s dátami na počítači",
+        "en": "Data analysis on a computer"
+      },
+      "width": 1280,
+      "height": 720,
+      "files": {
+        "640": "/assets/journal/commons-ff2be271e17feb-640.webp",
+        "1280": "/assets/journal/commons-ff2be271e17feb-1280.webp",
+        "social": "/assets/journal/commons-ff2be271e17feb-social.jpg"
+      },
+      "illustrative": true,
+      "optimized_sha256": {
+        "640": "52db67748dbf6732c77479df56895b19a80ab63c92e9bb8be9c2f7cb2cc0278c",
+        "1280": "73d42001148db3fc3d84082571e4d2e5414bce8bb892732db6cab59889793f7d",
+        "social": "8e2fc7fca4185e40ab12d3b98ca7a4068447ad1293215b65f173c9fcf87f34f7"
+      }
     }
   ],
   "assignments": {
@@ -4267,6 +4331,8 @@
     "blog-journal-e-commerce-participation-factor-allocation-efficiency-and-upward-class.html": "commons-b883dd1cc5a454",
     "blog-journal-digitalny-obchod-ako-nastroj-ekonomickej-mobility-vidieckych-domacnosti.html": "commons-07f68d30f0137c",
     "blog-journal-pengaruh-responsible-leadership-dan-financial-literacy-terhadap.html": "commons-6a04a36068588d",
-    "blog-journal-vztah-medzi-zodpovednym-vedenim-financnou-gramotnostou-a-udrzatelnym.html": "commons-62e4a5a16960e6"
+    "blog-journal-vztah-medzi-zodpovednym-vedenim-financnou-gramotnostou-a-udrzatelnym.html": "commons-62e4a5a16960e6",
+    "blog-journal-artificial-intelligence-capability-and-green-marketing-innovation.html": "commons-be40dcaca84c28",
+    "blog-journal-vplyv-umelej-inteligencie-na-zeleny-marketing-a-udrzatelnost-v-malych.html": "commons-ff2be271e17feb"
   }
 }

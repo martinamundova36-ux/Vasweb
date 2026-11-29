@@ -1,0 +1,17 @@
+{
+  "date": "2026-11-29",
+  "mode": "drafts_require_approval",
+  "generator_capability": "bibliographic_candidates_only",
+  "complete_articles_automatically_written": 0,
+  "draft_ids": [
+    "2026-11-28-8e0bb2796484",
+    "2026-11-29-3388dc7ee4b4",
+    "2026-11-29-824dbe312bbc",
+    "2026-11-29-cc530db3e847",
+    "2026-11-29-e47947140522"
+  ],
+  "published_urls": [],
+  "errors": [],
+  "ai_cost_eur": 0,
+  "google_index_status": "not inspected"
+}

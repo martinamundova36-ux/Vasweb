@@ -239,3 +239,7 @@ Fotografie nie sú generované AI. Zatiaľ sa načítavajú priamo z externého 
 - commons-6a04a36068588d: [Usrdewiki](https://commons.wikimedia.org/wiki/File:Ventas_por_Zonas_de_Ventas_de_la_Soluci%C3%B3n_Past2Future_Business_Intelligence.jpg), licencia [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0); automaticky prevzaté ako ilustračná fotografia.
 
 - commons-62e4a5a16960e6: [Volkdentoklin](https://commons.wikimedia.org/wiki/File:Dendrogram-decorated.png), licencia [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0); automaticky prevzaté ako ilustračná fotografia.
+
+- commons-be40dcaca84c28: [Usrdewiki](https://commons.wikimedia.org/wiki/File:Tendencia_Anual_de_Ventas_de_la_Soluci%C3%B3n_Past2Future_Business_Intelligence.jpg), licencia [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0); automaticky prevzaté ako ilustračná fotografia.
+
+- commons-ff2be271e17feb: [Usrdewiki](https://commons.wikimedia.org/wiki/File:Qu%C3%A9_Productos_se_Venden_Juntos_de_la_Soluci%C3%B3n_Past2Future_Business_Intelligence.jpg), licencia [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0); automaticky prevzaté ako ilustračná fotografia.
