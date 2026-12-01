@@ -50,16 +50,17 @@ Deno.serve(async(request:Request)=>{
  if(request.method==="OPTIONS")return new Response(null,{status:204,headers:cors(origin)});
  if(request.method!=="POST") return safeResponse({error:"method_not_allowed"},405,origin);
  const multipart=(request.headers.get("content-type")||"").toLowerCase().startsWith("multipart/form-data;");
- if(Number(request.headers.get("content-length")||"0")>(multipart?3100000:8192)) return safeResponse({error:"payload_too_large"},413,origin);
+ if(Number(request.headers.get("content-length")||"0")>(multipart?3100000:16384)) return safeResponse({error:"payload_too_large"},413,origin);
  try {
   if(!multipart&&!(request.headers.get("content-type")||"").toLowerCase().includes("application/json"))
     return safeResponse({error:"json_required"},415,origin);
   const form=multipart?await request.formData():null;
   const application=form?.get("application");
-  if(form&&(typeof application!=="string"||application.length>8192))return safeResponse({error:"invalid_request"},400,origin);
+  if(form&&(typeof application!=="string"||application.length>16384))return safeResponse({error:"invalid_request"},400,origin);
   const body=form?JSON.parse(application as string):await request.json();
   if(!body || typeof body!=="object")return safeResponse({error:"invalid_request"},400,origin);
   if(body.website) return safeResponse({ok:true},200,origin);
+  const applicant_note=asText(body.applicant_note,1500);
   const first_name=asText(body.first_name,80);
   const last_name=asText(body.last_name,80);
   const email=asText(body.email,254).toLowerCase();
@@ -148,7 +149,7 @@ Deno.serve(async(request:Request)=>{
     return safeResponse({error:"temporarily_unavailable"},503,origin);
    }
   }
-  const {data:created,error:registrationError}=await client.rpc('residence_submit_registration',{p_tenant:tenantId,p_data:{first_name,last_name,email,accommodation_from,accommodation_to,permanent_address,nationality,telephone,gender,date_of_birth,school,parent_contact_email,preferred_room_type,expected_arrival:arrival,preferred_duration_months:duration,...(path&&photo?{identity_document_number,iban,own_refrigerator:body.own_refrigerator,photo_path:path,photo_type:photo.type,photo_size:photo.size,photo_user_id:newUserId}:{})}});
+  const {data:created,error:registrationError}=await client.rpc('residence_submit_registration',{p_tenant:tenantId,p_data:{first_name,last_name,email,applicant_note,accommodation_from,accommodation_to,permanent_address,nationality,telephone,gender,date_of_birth,school,parent_contact_email,preferred_room_type,expected_arrival:arrival,preferred_duration_months:duration,...(path&&photo?{identity_document_number,iban,own_refrigerator:body.own_refrigerator,photo_path:path,photo_type:photo.type,photo_size:photo.size,photo_user_id:newUserId}:{})}});
   if(path&&(registrationError||!created?.id||created.existing===true))await bucket.remove([path]);
   if(created?.existing===true&&newUserId)await client.auth.admin.deleteUser(newUserId);
   if(registrationError||!created?.id){
