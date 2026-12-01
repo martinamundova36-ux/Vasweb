@@ -29,7 +29,7 @@ button:disabled{opacity:.55;cursor:progress}.buttons{display:flex;gap:16px;align
 a{color:#154f88}.foot{font-size:13px;color:#72859a;text-align:center;margin:24px 0}
 .honeypot{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
 @media(max-width:640px){main{padding:0 12px;margin:16px auto 40px}.grid{grid-template-columns:1fr}header{padding:22px 18px}section{border-radius:14px}}
-</style>
+textarea{width:100%;min-height:110px;border:1px solid #b9cadd;border-radius:10px;padding:12px;font:inherit;resize:vertical}</style>
 <link rel="icon" type="image/png" sizes="192x192" href="/student-house-portal/icons/icon-192.png"><link rel="icon" type="image/png" sizes="512x512" href="/student-house-portal/icons/icon-512.png"><link rel="icon" type="image/svg+xml" sizes="any" href="/student-house-portal/icons/icon.svg"><link rel="apple-touch-icon" sizes="192x192" href="/student-house-portal/icons/icon-192.png"></head>
 <body>
 <header>
@@ -64,7 +64,7 @@ a{color:#154f88}.foot{font-size:13px;color:#72859a;text-align:center;margin:24px
 <div class="notice" id="stayNote">Ubytovanie sa počíta od prvého dňa zvoleného mesiaca. Aj pri neskoršom príchode sa platí celý mesiac. Odchod je posledný deň posledného plateného mesiaca.</div>
 <div class="note" id="example">Príklad: 1. 11. 2026 + 5 mesiacov = odchod 31. 3. 2027.</div>
 </fieldset>
-<div class="honeypot" aria-hidden="true"><label for="website">Website</label><input id="website" tabindex="-1" autocomplete="off"></div>
+<div style="margin-bottom:20px"><label for="applicantNote" id="applicantNoteLabel">Poznámka (nepovinné)</label><textarea id="applicantNote" maxlength="1500" rows="4"></textarea></div><div class="honeypot" aria-hidden="true"><label for="website">Website</label><input id="website" tabindex="-1" autocomplete="off"></div>
 <p class="note" id="reservationFees">Izba je záväzne rezervovaná až po úhrade depozitu vo výške dvoch mesačných nájmov, administratívneho poplatku 100 € a jedného mesačného nájmu.</p>
 <label class="check"><input id="gdpr" type="checkbox" required><span id="gdprText">Oboznámil/a som sa s <a id="privacy" href="https://studenthousebratislavanew.wordpress.com/gdpr/" target="_blank" rel="noopener">informáciami o ochrane osobných údajov</a>. *</span></label>
 <label class="check"><input id="nonbinding" type="checkbox" required><span id="approvalNote">Beriem na vedomie, že žiadosť je nezáväzná a nezaručuje rezerváciu. Recepcia ma kontaktuje iba v prípade voľnej izby.</span></label>
@@ -153,7 +153,7 @@ function updateSchool(){
 get('school').addEventListener('change',updateSchool);
 function todayBratislava(){return new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Bratislava"}).format(new Date());}
 get("birth").max=todayBratislava();
-function translate(){
+function translate(){const noteWords=({"sk":["Poznámka (nepovinné)","Sem môžeš napísať otázky alebo ďalšie požiadavky."],"en":["Note (optional)","Enter questions or additional requests."],"ru":["Примечание (необязательно)","Ваши вопросы или пожелания."],"uk":["Примітка (необов’язково)","Ваші запитання або побажання."]})[lang];get('applicantNoteLabel').textContent=noteWords[0];get('applicantNote').placeholder=noteWords[1];
  const personal=({sk:["Dátum narodenia *","Pohlavie *","Vyber","Žena","Muž","Iné"],en:["Date of birth *","Gender *","Select","Female","Male","Other"],ru:["Дата рождения *","Пол *","Выберите","Женщина","Мужчина","Другое"],uk:["Дата народження *","Стать *","Оберіть","Жінка","Чоловік","Інше"]})[lang];
  get("birthLabel").textContent=personal[0];get("genderLabel").textContent=personal[1];for(let i=0;i<4;i++)get("gender").options[i].textContent=personal[i+2];
  const schoolLabels={sk:['Vyber školu','Iná škola','Názov školy *'],en:['Select university','Other university / school','School name *'],ru:['Выберите вуз','Другой вуз / учебное заведение','Название учебного заведения *'],uk:['Оберіть університет','Інший університет / заклад','Назва закладу *']}[lang];
@@ -208,7 +208,7 @@ bookingForm.addEventListener('submit',async e=>{
   date_of_birth:get('birth').value,gender:get('gender').value,
   preferred_room_type:(get('room').value+' / '+({shared:'Zdieľaná izba',private:'Celá izba',standard11:'Samostatná izba Standard 1+1'})[get('roomUsage').value]).slice(0,120),
   expected_arrival:arrival,accommodation_from:from,accommodation_to:to,preferred_duration_months:months,
-  privacy_acknowledged:get('gdpr').checked,website:get('website').value
+  applicant_note:get('applicantNote').value.trim(),privacy_acknowledged:get('gdpr').checked,website:get('website').value
  };
  bookingSubmitting=true;btn.disabled=true;btn.textContent=t.loading;
  try{
