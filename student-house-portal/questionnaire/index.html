@@ -342,7 +342,7 @@ button.staff-archive-danger:hover{background:#831b24!important;color:#fff}
 <label for="regAddress" id="labAddress">Adresa trvalého bydliska</label><textarea id="regAddress" autocomplete="street-address" maxlength="500" required></textarea>
 <label for="regIdentity" id="labIdentity">Číslo OP alebo pasu</label><input id="regIdentity" maxlength="100" required>
 <label for="regParent" id="labParent">E-mail rodiča alebo kontaktnej osoby</label><input id="regParent" type="email" maxlength="254" required>
-<label for="regIban" id="labIban">IBAN</label><input id="regIban" maxlength="80" required>
+<label for="regIban" id="labIban">IBAN (nepovinné)</label><input id="regIban" maxlength="80">
 <div class="enquiry-photo" style="grid-column:1/-1">
 <label for="regPhoto" id="labPhoto">Profilová fotografia</label><input id="regPhoto" type="file" accept="image/*" aria-describedby="regPhotoHelp" required>
 <p id="regPhotoHelp" class="mini-note">Vyber fotku z galérie telefónu alebo z počítača.</p>
@@ -356,10 +356,10 @@ button.staff-archive-danger:hover{background:#831b24!important;color:#fff}
 <label for="regRoomType" id="labRoomType">Preferovaný typ izby</label><select id="regRoomType" required><option value="">Bez preferencie</option><option value="M2">Manzard 2</option><option value="Š1+1">Standard 1+1</option><option value="SUI 2">Suite 2</option><option value="D2">De Luxe 2</option><option value="Š2">Standard 2</option><option value="D2V">De Luxe 2V</option></select>
 <label for="regOccupancy" id="labOccupancy">Obsadenosť izby</label><select id="regOccupancy" required><option value="">Vyber</option><option value="shared">Zdieľaná izba</option><option value="private">Celá izba</option></select>
 <div style="grid-column:1/-1;padding:12px;background:#e5eef9;border-radius:10px;color:#142b4d"><p id="regPrice" role="status" aria-live="polite" style="font-size:18px;font-weight:700;margin:0">Cenníková cena / mesiac: —</p><p id="regPriceNote" class="small" style="margin:5px 0 0">Orientačná cena, dostupnosť a konečné nájomné potvrdí recepcia.</p></div>
-<label for="regFrom" id="labFrom">Začiatok pobytu (od 1. dňa mesiaca)</label><input id="regFrom" type="month" required>
+<label for="regFrom" id="labFrom">Začiatok pobytu (od 1. dňa mesiaca)</label><select id="regFrom" required></select>
 <label for="regDuration" id="labDuration">Dĺžka pobytu</label><select id="regDuration" required><option value="">Vyber dĺžku pobytu</option><option value="5">5 mesiacov</option><option value="10">10 mesiacov</option><option value="12">12 mesiacov</option></select>
-<label for="regTo" id="labTo">Ubytovanie do</label><input id="regTo" type="date" readonly aria-describedby="regStayRule"><p id="regStayRule" class="mini-note" style="grid-column:1/-1">Prvý mesiac sa platí celý, aj pri príchode v priebehu mesiaca. Odchod je posledný deň posledného plateného mesiaca.</p>
-<label for="regArrival" id="labArrival">Predpokladaný príchod</label><input id="regArrival" type="date" required>
+<label for="regTo" id="labTo">Ubytovanie do</label><input id="regTo" type="hidden"><input id="regToDisplay" type="text" readonly aria-describedby="regStayRule" placeholder="DD.MM.RRRR"><p id="regStayRule" class="mini-note" style="grid-column:1/-1">Prvý mesiac sa platí celý, aj pri príchode v priebehu mesiaca. Pri nástupe 1. februára je možný pobyt na 5 alebo 12 mesiacov, pri nástupe 1. septembra na 5, 10 alebo 12 mesiacov. Posledné dva dni mesiaca sú vyhradené na upratovanie.</p>
+<label for="regArrival" id="labArrival">Predpokladaný príchod</label><select id="regArrival" required></select>
 </div>
 <p id="regStaffOnly" class="mini-note">Číslo ubytovacej zmluvy, konečné pridelenie izby, depozit, poplatky a mesačný platobný kalendár doplní výhradne recepcia Student House Bratislava.</p>
 </fieldset>
@@ -598,28 +598,45 @@ const REG_EXT={
 function registrationEnd(start,months){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(start)||![5,10,12].includes(months))return '';
  const [y,m]=start.split('-').map(Number);
- if(y<2000||y>2099||m<1||m>12)return '';
- return new Date(Date.UTC(y,m-1+months,0)).toISOString().slice(0,10);
+ if(y<2000||y>2099||![2,9].includes(m)||(m===2&&months===10)||start.slice(8)!=='01')return '';
+ return new Date(Date.UTC(y,m-1+months,-2)).toISOString().slice(0,10);
 }
 const stayRuleCopy={
- sk:['Dĺžka pobytu','Vyber dĺžku pobytu','mesiacov','Pobyt sa eviduje od 1. dňa mesiaca. Odchod je posledný deň posledného plateného mesiaca.','Začiatok pobytu – mesiac','DÔLEŽITÉ: Ubytovanie sa vždy počíta od 1. dňa zvoleného mesiaca. Aj pri neskoršom príchode sa platí celý kalendárny mesiac. Predpokladaný dátum príchodu vyplň samostatne.'],
- en:['Length of stay','Select length of stay','months','Accommodation starts on the 1st of the month. Departure is the last day of the final paid month.','Stay start – select month','IMPORTANT: Your accommodation period always starts on the 1st day of the selected month. The full calendar month is charged even if you arrive later. Enter your expected arrival date separately.'],
- ru:['Срок проживания','Выберите срок проживания','мес.','Срок проживания начинается с 1-го числа месяца. Выезд — в последний день последнего оплаченного месяца.','Начало проживания — выберите месяц','ВАЖНО: Срок проживания всегда начинается с 1-го числа выбранного месяца. Даже при более позднем приезде оплачивается полный календарный месяц. Дату предполагаемого приезда укажите отдельно.'],
- uk:['Тривалість проживання','Оберіть тривалість проживання','міс.','Період проживання починається з 1-го числа місяця. Виїзд — останнього дня останнього оплаченого місяця.','Початок проживання — оберіть місяць','ВАЖЛИВО: Період проживання завжди починається з 1-го числа обраного місяця. Навіть за пізнішого прибуття оплачується повний календарний місяць. Очікувану дату прибуття вкажіть окремо.']
+ sk:['Dĺžka pobytu','Vyber dĺžku pobytu','mesiacov','Pobyt sa eviduje od 1. dňa mesiaca. Pri nástupe 1. februára je možný pobyt na 5 alebo 12 mesiacov, pri nástupe 1. septembra na 5, 10 alebo 12 mesiacov. Posledné dva dni mesiaca sú vyhradené na upratovanie.','Začiatok pobytu – mesiac','DÔLEŽITÉ: Ubytovanie sa vždy počíta od 1. dňa zvoleného mesiaca. Aj pri neskoršom príchode sa platí celý kalendárny mesiac. Predpokladaný dátum príchodu vyplň samostatne.'],
+ en:['Length of stay','Select length of stay','months','Accommodation starts on the 1st of the month. February starts allow 5 or 12 months; September starts allow 5, 10 or 12 months. The last two days of the final paid month are reserved for cleaning.','Stay start – select month','IMPORTANT: Your accommodation period always starts on the 1st day of the selected month. The full calendar month is charged even if you arrive later. Enter your expected arrival date separately.'],
+ ru:['Срок проживания','Выберите срок проживания','мес.','Срок проживания начинается с 1-го числа месяца. При заезде 1 февраля доступны 5 или 12 месяцев, 1 сентября — 5, 10 или 12 месяцев. Последние два дня отведены на уборку.','Начало проживания — выберите месяц','ВАЖНО: Срок проживания всегда начинается с 1-го числа выбранного месяца. Даже при более позднем приезде оплачивается полный календарный месяц. Дату предполагаемого приезда укажите отдельно.'],
+ uk:['Тривалість проживання','Оберіть тривалість проживання','міс.','Період проживання починається з 1-го числа місяця. При заїзді 1 лютого доступні 5 або 12 місяців, 1 вересня — 5, 10 або 12 місяців. Останні два дні відведено на прибирання.','Початок проживання — оберіть місяць','ВАЖЛИВО: Період проживання завжди починається з 1-го числа обраного місяця. Навіть за пізнішого прибуття оплачується повний календарний місяць. Очікувану дату прибуття вкажіть окремо.']
 };
+function registrationDateDisplay(s){return s?s.split('-').reverse().join('.'):'';}
+function registrationDatePrompts(){return ({sk:['Vyber termín','Vyber deň príchodu'],en:['Select start date','Select arrival day'],ru:['Выберите дату начала','Выберите день приезда'],uk:['Оберіть дату початку','Оберіть день приїзду']})[lang];}
+function populateRegistrationMonths(){
+ const el=$('regFrom'),previous=el.value,now=new Date(),words=registrationDatePrompts();
+ el.replaceChildren(new Option(words[0],''));
+ for(let y=now.getFullYear();y<=now.getFullYear()+4;y++)for(const m of [2,9]){
+  if(y*12+m<now.getFullYear()*12+now.getMonth()+1)continue;
+  const month=y+'-'+String(m).padStart(2,'0');el.add(new Option(registrationDateDisplay(month+'-01'),month));
+ }
+ el.value=previous;
+}
 function updateRegistrationStay(){
- const month=$('regFrom').value,from=/^\d{4}-(0[1-9]|1[0-2])$/.test(month)?month+'-01':'',months=Number($('regDuration').value),arrival=$('regArrival');
- $('regTo').value=registrationEnd(from,months);
- arrival.min=from;
- arrival.max=from?new Date(Date.UTC(Number(from.slice(0,4)),Number(from.slice(5,7)),0)).toISOString().slice(0,10):'';
- if(from&&(!arrival.value||arrival.value<arrival.min||arrival.value>arrival.max))arrival.value=from;
+ const month=$('regFrom').value,from=/^\d{4}-(02|09)$/.test(month)?month+'-01':'',duration=$('regDuration'),previousDuration=duration.value,arrival=$('regArrival'),previousArrival=arrival.value,words=stayRuleCopy[lang]||stayRuleCopy.sk;
+ const allowed=month.endsWith('-02')?[5,12]:[5,10,12];
+ duration.replaceChildren(new Option(words[1],''));
+ for(const n of allowed)duration.add(new Option(n+' '+words[2],String(n)));
+ duration.value=allowed.includes(Number(previousDuration))?previousDuration:'';
+ $('regTo').value=registrationEnd(from,Number(duration.value));
+ $('regToDisplay').value=registrationDateDisplay($('regTo').value);
+ arrival.replaceChildren(new Option(registrationDatePrompts()[1],''));
+ if(from){const [y,m]=month.split('-').map(Number);const last=new Date(Date.UTC(y,m,0)).getUTCDate();for(let d=1;d<=last;d++){const v=month+'-'+String(d).padStart(2,'0');arrival.add(new Option(registrationDateDisplay(v),v));}}
+ arrival.value=previousArrival.startsWith(month+'-')?previousArrival:'';
 }
 $('regFrom').addEventListener('change',updateRegistrationStay);
 $('regDuration').addEventListener('change',updateRegistrationStay);
 function translateRegister(){
  const stayWords=stayRuleCopy[lang]||stayRuleCopy.sk;
- $('labDuration').textContent=stayWords[0];$('regDuration').options[0].textContent=stayWords[1];
- for(let i=1;i<4;i++)$('regDuration').options[i].textContent=$('regDuration').options[i].value+' '+stayWords[2];
+ $('labDuration').textContent=stayWords[0];
+ $('labIban').textContent=({sk:'IBAN (nepovinné)',en:'IBAN (optional)',ru:'IBAN (необязательно)',uk:'IBAN (необов’язково)'})[lang];
+ populateRegistrationMonths();updateRegistrationStay();
  $('regStayRule').textContent=stayWords[3];$('labFrom').textContent=stayWords[4];$('regMonthNotice').textContent=stayWords[5];
  const r=R[lang];
  const ext=REG_EXT[lang]||REG_EXT.sk;const noteWords=({"sk":["Poznámka (nepovinné)","Sem môžeš napísať otázky alebo ďalšie požiadavky."],"en":["Note (optional)","Enter questions or additional requests."],"ru":["Примечание (необязательно)","Ваши вопросы или пожелания."],"uk":["Примітка (необов’язково)","Ваші запитання або побажання."]})[lang]||["Poznámka (nepovinné)","Sem môžeš napísať otázky alebo ďalšie požiadavky."];if($('labApplicantNote')){$('labApplicantNote').textContent=noteWords[0];$('regApplicantNote').placeholder=noteWords[1];}
@@ -761,7 +778,7 @@ $("regForm").addEventListener("submit",async e=>{
    $("pendingBack").textContent=launchRegistrationOnly?launchRegistrationCopy[lang][2]:(lang==='en'?'Back to sign in':lang==='ru'?'Вернуться ко входу':lang==='uk'?'Повернутися до входу':'Späť na prihlásenie');
   }else{
    msg.style.color="#a32c30";
-   msg.textContent=response.status===429?r.limited:body?.error==="email_already_registered"?((launchRegistrationOnly?launchRegistrationCopy[lang][4]:(REG_ALREADY[lang]||REG_ALREADY.sk))):body?.error==="account_exists_or_unavailable"?((launchRegistrationOnly?launchRegistrationCopy[lang][5]:(REG_ACCOUNT_ERROR[lang]||REG_ACCOUNT_ERROR.sk))):body?.error==="invalid_fields"?r.invalid:r.error;
+   msg.textContent=response.status===429?r.limited:body?.error==="email_already_registered"?((launchRegistrationOnly?launchRegistrationCopy[lang][4]:(REG_ALREADY[lang]||REG_ALREADY.sk))):body?.error==="account_exists_or_unavailable"?((launchRegistrationOnly?launchRegistrationCopy[lang][5]:(REG_ACCOUNT_ERROR[lang]||REG_ACCOUNT_ERROR.sk))):['invalid_fields','invalid_stay_dates'].includes(body?.error)?r.invalid:r.error;
     msg.scrollIntoView({block:"center"});
   }
  }catch{msg.style.color="#a32c30";msg.textContent=r.error;}
