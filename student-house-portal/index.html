@@ -341,7 +341,7 @@ button.staff-archive-danger:hover{background:#831b24!important;color:#fff}
 <label for="regAddress" id="labAddress">Adresa trvalého bydliska</label><textarea id="regAddress" autocomplete="street-address" maxlength="500" required></textarea>
 <label for="regIdentity" id="labIdentity">Číslo OP alebo pasu</label><input id="regIdentity" maxlength="100" required>
 <label for="regParent" id="labParent">E-mail rodiča alebo kontaktnej osoby</label><input id="regParent" type="email" maxlength="254" required>
-<label for="regIban" id="labIban">IBAN</label><input id="regIban" maxlength="80">
+<label for="regIban" id="labIban">IBAN (nepovinné)</label><input id="regIban" maxlength="80">
 <div class="enquiry-photo" style="grid-column:1/-1">
 <label for="regPhoto" id="labPhoto">Profilová fotografia</label><input id="regPhoto" type="file" accept="image/*" aria-describedby="regPhotoHelp" required>
 <p id="regPhotoHelp" class="mini-note">Vyber fotku z galérie telefónu alebo z počítača.</p>
@@ -616,6 +616,7 @@ function updateRegistrationStay(){
 $('regFrom').addEventListener('change',updateRegistrationStay);
 $('regDuration').addEventListener('change',updateRegistrationStay);
 function translateRegister(){
+ $('labIban').textContent=({sk:'IBAN (nepovinné)',en:'IBAN (optional)',ru:'IBAN (необязательно)',uk:'IBAN (необов’язково)'})[lang];
  const stayWords=stayRuleCopy[lang]||stayRuleCopy.sk;
  $('labDuration').textContent=stayWords[0];$('regDuration').options[0].textContent=stayWords[1];
  for(let i=1;i<4;i++)$('regDuration').options[i].textContent=$('regDuration').options[i].value+' '+stayWords[2];
