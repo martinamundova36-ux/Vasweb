@@ -46,7 +46,7 @@ a{color:#175182}
 <link rel="icon" type="image/png" sizes="192x192" href="/student-house-portal/icons/icon-192.png"><link rel="icon" type="image/png" sizes="512x512" href="/student-house-portal/icons/icon-512.png"><link rel="icon" type="image/svg+xml" sizes="any" href="/student-house-portal/icons/icon.svg"><link rel="apple-touch-icon" sizes="192x192" href="/student-house-portal/icons/icon-192.png"></head>
 <body>
 <header>
-<a id="back" href="https://studenthousebratislavanew.wordpress.com/parkovanie/">← Student House Bratislava</a>
+<a id="homeLogo" href="https://studenthousebratislavanew.wordpress.com/" style="display:inline-block"><img src="https://studenthousebratislavanew.wordpress.com/wp-content/uploads/2026/11/student-house-logo-navy-transparent.png" alt="Student House Bratislava" width="2170" height="725" style="display:block;width:min(100%,280px);height:auto;filter:brightness(0) invert(1);margin:0 0 12px"></a><div style="font-size:14px"><a id="back" href="https://studenthousebratislavanew.wordpress.com/parkovanie/">← Student House Bratislava</a></div>
 <h1 id="heading">Žiadosť o dlhodobé parkovanie</h1>
 <p id="intro">Vyplň dátum začiatku a počet mesiacov. Dátum ukončenia parkovania a celková cena sa vypočítajú automaticky.</p>
 <label id="langLabel" for="lang">Jazyk rozhrania</label>
@@ -258,4 +258,4 @@ get("start").value=displayDate(iso);
 translate();
 })();
 </script>
-</body></html>
+<script>(()=>{const a=document.getElementById('homeLogo'),s=document.getElementById('lang');if(!a||!s)return;const sync=()=>{a.href='https://studenthousebratislavanew.wordpress.com/'+({sk:'',en:'en/',ru:'ru/',uk:'ua/'}[s.value]||'')};s.addEventListener('change',sync);sync()})();</script></body></html>
