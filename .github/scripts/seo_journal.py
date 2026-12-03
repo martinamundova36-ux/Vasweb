@@ -103,12 +103,50 @@ def strip_article_schema(s):
 def social(s,title,desc,url,article=True,image=None,image_alt=""):
     s=re.sub(r'<meta\b[^>]*(?:name|property)=["\'](?:og:[^"\']*|twitter:[^"\']*)["\'][^>]*>',"",s,flags=re.I)
     values={"og:type":"article" if article else "website","og:site_name":"WEBU","og:title":title,"og:description":desc,"og:url":url,"twitter:card":"summary","twitter:title":title,"twitter:description":desc}
-    if image:values.update({"og:image":image,"og:image:width":"1280","og:image:height":"720","og:image:type":"image/jpeg","og:image:alt":image_alt,"twitter:card":"summary_large_image","twitter:image":image,"twitter:image:alt":image_alt})
+    if image:
+        values.update({"og:image":image,"og:image:alt":image_alt,"twitter:card":"summary_large_image","twitter:image":image,"twitter:image:alt":image_alt})
+        if image.startswith(SITE+"assets/journal/") and image.endswith("-social.jpg"):
+            values.update({"og:image:width":"1280","og:image:height":"720","og:image:type":"image/jpeg"})
     fragment="".join('<meta '+('property' if k.startswith('og:') else 'name')+'="'+k+'" content="'+html.escape(v,quote=True)+'">' for k,v in values.items())
     return s.replace("</head>",fragment+"</head>",1)
 
+def card_images():
+    """Use the same editorial picture already assigned to the article in the listing."""
+    images={}
+    for listing in ("blog.html","blog-en.html"):
+        for match in re.finditer(r'<a\b[^>]*href=["\'](/[^"\']+\.html)["\'][^>]*>(.*?)</a>',(ROOT/listing).read_text(encoding="utf-8"),re.I|re.S):
+            parser=Parser();parser.feed(match.group(2))
+            if parser.images:
+                img=parser.images[0]
+                if img.get("src","").startswith(("/assets/journal/","https://images.pexels.com/photos/")):
+                    images[match.group(1).lstrip("/")]=img
+    return images
+
+def fallback_image(lang):
+    return {"src":"/assets/journal/website-review-social.jpg","alt":"Web design work on a laptop" if lang=="en" else "Práca s návrhom webovej stránky na notebooku"}
+
+def image_url(hero):
+    src=hero["src"]
+    return SITE+src.lstrip("/") if src.startswith("/") else src
+
+def repair_legacy_social(cards):
+    changed=0
+    for p in sorted(ROOT.glob("journal-20*.html")):
+        s=p.read_text(encoding="utf-8")
+        if 'http-equiv="refresh"' in s.lower():continue
+        lang="en" if p.name.endswith("-en.html") else "sk"
+        title=tag(s,"h1") or tag(s,"title")
+        desc=meta(s,"description") or title
+        parser=Parser();parser.feed(s)
+        hero=next((i for i in parser.images if i.get("src","").startswith(("/assets/journal/","https://images.pexels.com/photos/"))),None) or cards.get(p.name) or fallback_image(lang)
+        updated=social(s,title,desc,SITE+p.name,image=image_url(hero),image_alt=hero.get("alt",""))
+        if updated!=s:
+            p.write_text(updated,encoding="utf-8");changed+=1
+    return changed
+
 def main():
-    errors=[];changed=0;warnings=[]
+    cards=card_images()
+    errors=[];changed=repair_legacy_social(cards);warnings=[]
     for p in ARTICLES:
         s=p.read_text(encoding="utf-8")
         lang="en" if re.search(r'<html[^>]*lang=["\']en',s[:300],re.I) else "sk"
@@ -136,8 +174,8 @@ def main():
             if not img.get("alt"):warnings.append(p.name+": image missing alt")
         # Accept a verified Pexels editorial hero as well as optimized local photos.
         # The old local-only check stripped image metadata from newly authored pages.
-        hero=next((i for i in parser.images if i.get("src", "").startswith(("/assets/journal/","https://images.pexels.com/photos/"))),{})
-        image=(SITE+hero["src"].lstrip("/") if hero["src"].startswith("/") else hero["src"]) if hero else None
+        hero=next((i for i in parser.images if i.get("src", "").startswith(("/assets/journal/","https://images.pexels.com/photos/"))),None) or cards.get(p.name) or fallback_image(lang)
+        image=image_url(hero)
         schema={"@context":"https://schema.org","@type":"BlogPosting","headline":title,"description":desc,"inLanguage":lang,"mainEntityOfPage":{"@type":"WebPage","@id":url},"url":url,"publisher":{"@type":"Organization","name":"WEBU","url":SITE},"author":{"@type":"Person","name":"Martina Mundová"}}
         schema['citation']=[h for h in parser.links if h.startswith(('https://doi.org/','https://www.w3.org/','https://developers.google.com/','https://www.itl.nist.gov/','https://openstax.org/','https://credibility.stanford.edu/','https://www.pcisecuritystandards.org/','https://web.dev/'))]
         if image:schema["image"]={"@type":"ImageObject","url":image,"width":1280,"height":720,"caption":hero.get("alt","")}
@@ -161,7 +199,7 @@ def main():
                 links+=''.join('<link rel="alternate" hreflang="'+l+'" href="'+SITE+f.name+'">' for l,f in (("sk",sk),("en",en),("x-default",sk)))
             else:warnings.append(p.name+": language pair has same language")
         s=s.replace("</head>",links+"</head>",1)
-        s=social(s,tag(s,"title"),desc,url,image=image,image_alt=hero.get("alt",""))
+        s=social(s,title,desc,url,image=image,image_alt=hero.get("alt",""))
         if '/journal-share.js' not in s:s=s.replace('</body>','<script src="/journal-share.js?v=20261104-seo2" defer></script></body>')
         if not meta(s,"description"):
             s=s.replace("</head>",'<meta name="description" content="'+html.escape(desc,quote=True)+'"></head>',1)
