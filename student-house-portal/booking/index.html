@@ -268,4 +268,4 @@ const now=new Date(),ym=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(
 get('lang').value=lang;translate();updateStay();
 })();
 </script>
-<script>(()=>{const a=document.getElementById('homeLogo'),s=document.getElementById('lang');if(!a||!s)return;const sync=()=>{a.href='https://studenthousebratislavanew.wordpress.com/'+({sk:'',en:'en/',ru:'ru/',uk:'ua/'}[s.value]||'')};s.addEventListener('change',sync);sync()})();</script></body></html>
+<script>(()=>{const a=document.getElementById('homeLogo'),b=document.getElementById('back'),s=document.getElementById('lang');if(!a||!s)return;const root='https://studenthousebratislavanew.wordpress.com';let origin=null;for(const v of [new URLSearchParams(location.search).get('return'),document.referrer]){if(!v)continue;try{const u=new URL(v);if(u.origin===root&&!u.username&&!u.password){origin=u.href;break}}catch{}}const sync=()=>{const fallback=root+'/'+({sk:'',en:'en/',ru:'ru/',uk:'ua/'}[s.value]||'');a.href=origin||b?.href||fallback;if(origin&&b)b.href=origin};s.addEventListener('change',sync);sync()})();</script></body></html>
