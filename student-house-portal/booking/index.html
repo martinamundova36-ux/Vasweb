@@ -18,7 +18,7 @@ legend{font-size:21px;font-weight:800;margin:0 0 14px}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 20px}
 label{display:block;font-size:14px;font-weight:700;margin:0 0 7px}
 input,select{display:block;width:100%;min-height:48px;border:1px solid #b9cadd;border-radius:10px;padding:10px 12px;font:inherit;background:#fff;color:#142b4d}
-input:focus,select:focus{outline:3px solid #b4d5fc;outline-offset:1px}
+[aria-invalid=true]{border:2px solid #a52134;outline-color:#a52134}input:focus,select:focus{outline:3px solid #b4d5fc;outline-offset:1px}
 .readonly{background:#e9f4eb;color:#145f38;font-weight:800;border-color:#a9d8ba}
 .full{grid-column:1/-1}.note{color:#546880;font-size:14px;line-height:1.65}
 .notice{background:#eef5fd;border-left:5px solid #142b4d;padding:15px 17px;border-radius:10px;margin:20px 0 24px;line-height:1.6}
@@ -139,7 +139,7 @@ function updateStay(){
  }
  // Keep a previously entered date visible, even when the start month changes.
  if(previous&&!Array.from(arrival.options).some(o=>o.value===previous)){
-  arrival.add(new Option(words.old+': '+formatArrival(previous),previous));
+  arrival.add(new Option(words.old+': '+displayDate(previous),previous));
  }
  arrival.value=previous;
  validateArrival();
@@ -199,7 +199,7 @@ get('lang').addEventListener('change',e=>{
 const bookingForm=get('bookingForm');
 let bookingDirty=false;
 let bookingSubmitting=false;
-function markBookingDirty(){bookingDirty=true;}
+function markBookingDirty(event){bookingDirty=true;event?.target?.removeAttribute('aria-invalid');}
 bookingForm.addEventListener('input',markBookingDirty);
 bookingForm.addEventListener('change',markBookingDirty);
 window.addEventListener('beforeunload',event=>{
@@ -212,12 +212,34 @@ bookingForm.addEventListener('submit',async e=>{
  if(bookingSubmitting)return;
  const form=e.currentTarget,btn=get('submit'),status=get('status'),t=labels[lang];
  status.textContent='';status.className='';
- updateStay();
+ form.querySelectorAll('[aria-invalid=true]').forEach(el=>el.removeAttribute('aria-invalid'));
+ validateArrival();
  const from=get('month').value+'-01',to=parseDate(get('to').value),arrival=get('arrival').value,months=Number(get('months').value);
  const birth=parseDate(get("birth").value);
- if(!form.checkValidity()||!birth||birth<"1900-01-01"||birth>todayBratislava()||!["female","male","other"].includes(get("gender").value)||(get('school').value==='other'&&!get('schoolOther').value.trim())||!dialing[get('dial').value]||!/^\d{4,14}$/.test(get('phone').value.replace(/[^0-9]/g,''))||!get('nonbinding').checked||!to||to!==calculateDeparture(get('month').value,months)||arrival.slice(0,7)!==get('month').value){
-  status.textContent=t.invalid;status.className='error';form.reportValidity();return;
+ const validationCopy={
+ sk:{required:'Skontroluj pole: ',birth:'Zadaj platný dátum narodenia vo formáte DD.MM.RRRR (nie v budúcnosti).',phone:'Zadaj platné telefónne číslo bez medzinárodnej predvoľby (4 až 14 číslic).',email:'Zadaj platnú e-mailovú adresu.',term:'Vyber platný termín a dĺžku pobytu.',arrival:'Vyber deň príchodu v mesiaci začiatku pobytu.'},
+ en:{required:'Check field: ',birth:'Enter a valid birth date in DD.MM.YYYY format (not in the future).',phone:'Enter a valid phone number without the country code (4 to 14 digits).',email:'Enter a valid email address.',term:'Select a valid start date and stay duration.',arrival:'Select an arrival day in the starting month.'},
+ ru:{required:'Проверьте поле: ',birth:'Укажите действительную дату рождения в формате ДД.ММ.ГГГГ (не в будущем).',phone:'Укажите номер телефона без кода страны (от 4 до 14 цифр).',email:'Укажите действительный e-mail.',term:'Выберите допустимые даты и срок проживания.',arrival:'Выберите день приезда в месяце начала проживания.'},
+ uk:{required:'Перевірте поле: ',birth:'Вкажіть дійсну дату народження у форматі ДД.ММ.РРРР (не в майбутньому).',phone:'Вкажіть номер телефону без коду країни (від 4 до 14 цифр).',email:'Вкажіть дійсну електронну адресу.',term:'Оберіть допустиму дату початку та тривалість.',arrival:'Оберіть день приїзду в місяці початку проживання.'}
+ }[lang];
+ function rejectField(el,message){
+  status.textContent=message;status.className='error';
+  el.setAttribute('aria-invalid','true');
+  el.focus();el.scrollIntoView({block:'center',behavior:'smooth'});
  }
+ const invalid=Array.from(form.elements).find(el=>el.willValidate&&!el.validity.valid);
+ if(invalid){
+  const label=invalid.id==='dial'?get('phoneLabel').textContent:(invalid.labels?.[0]?.textContent||invalid.id);
+  rejectField(invalid,invalid.id==='email'&&invalid.validity.typeMismatch?validationCopy.email:invalid.id==='arrival'&&invalid.validity.customError?validationCopy.arrival:validationCopy.required+label.trim());return;
+ }
+ if(!birth||birth<"1900-01-01"||birth>todayBratislava()){rejectField(get('birth'),validationCopy.birth);return;}
+ if(!["female","male","other"].includes(get('gender').value)){rejectField(get('gender'),validationCopy.required+get('genderLabel').textContent);return;}
+ if(get('school').value==='other'&&!get('schoolOther').value.trim()){rejectField(get('schoolOther'),validationCopy.required+get('schoolOtherLabel').textContent);return;}
+ if(!dialing[get('dial').value]){rejectField(get('dial'),validationCopy.required+get('phoneLabel').textContent);return;}
+ if(!/^\d{4,14}$/.test(get('phone').value.replace(/[^0-9]/g,''))){rejectField(get('phone'),validationCopy.phone);return;}
+ if(!get('nonbinding').checked){rejectField(get('nonbinding'),validationCopy.required+get('approvalNote').textContent);return;}
+ if(!to||to!==calculateDeparture(get('month').value,months)){rejectField(get('months'),validationCopy.term);return;}
+ if(!arrival||arrival.slice(0,7)!==get('month').value){rejectField(get('arrival'),validationCopy.arrival);return;}
  const payload={
   first_name:get('first').value.trim(),last_name:get('last').value.trim(),email:get('email').value.trim(),
   telephone:'+'+dialing[get('dial').value]+get('phone').value.replace(/[^0-9]/g,''),school:(get('school').value==='other'?get('schoolOther').value:get('school').value).trim(),nationality:new Intl.DisplayNames(['en'],{type:'region'}).of(get('nationality').value),
