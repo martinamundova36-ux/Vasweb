@@ -101,14 +101,8 @@ def strip_article_schema(s):
     return re.sub(r'<script\b[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',keep,s,flags=re.S|re.I)
 
 def social(s,title,desc,url,article=True,image=None,image_alt=""):
-    s=re.sub(r'<meta\b[^>]*(?:name|property)=["\'](?:og:[^"\']*|twitter:[^"\']*)["\'][^>]*>',"",s,flags=re.I)
-    values={"og:type":"article" if article else "website","og:site_name":"WEBU","og:title":title,"og:description":desc,"og:url":url,"twitter:card":"summary","twitter:title":title,"twitter:description":desc}
-    if image:
-        values.update({"og:image":image,"og:image:alt":image_alt,"twitter:card":"summary_large_image","twitter:image":image,"twitter:image:alt":image_alt})
-        if image.startswith(SITE+"assets/journal/") and image.endswith("-social.jpg"):
-            values.update({"og:image:width":"1280","og:image:height":"720","og:image:type":"image/jpeg"})
-    fragment="".join('<meta '+('property' if k.startswith('og:') else 'name')+'="'+k+'" content="'+html.escape(v,quote=True)+'">' for k,v in values.items())
-    return s.replace("</head>",fragment+"</head>",1)
+    from social_previews import rewrite
+    return rewrite(s,title,desc,url,article,image,image_alt,root=ROOT)
 
 def card_images():
     """Use the same editorial picture already assigned to the article in the listing."""
@@ -205,6 +199,8 @@ def main():
             s=s.replace("</head>",'<meta name="description" content="'+html.escape(desc,quote=True)+'"></head>',1)
         if s!=p.read_text(encoding="utf-8"):
             p.write_text(s,encoding="utf-8");changed+=1
+    from social_previews import repair
+    if not repair(ROOT): errors.append("Social preview validation failed")
     print("SEO articles checked",len(ARTICLES),"updated",changed,"warnings",len(warnings),"errors",len(errors))
     for x in warnings[:30]:print("WARN",x)
     for x in errors[:40]:print("ERROR",x)

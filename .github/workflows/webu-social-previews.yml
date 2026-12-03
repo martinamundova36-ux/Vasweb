@@ -1,0 +1,62 @@
+name: WEBU social previews - repair and verify
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/webu-social-previews.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: webu-social-preview-maintenance
+  cancel-in-progress: false
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install 'Pillow>=11,<14'
+      - name: Repair existing static metadata and exact existing photos
+        run: |
+          set -o pipefail
+          python3 .github/scripts/social_previews.py --repair | tee /tmp/webu-social-repair.txt
+          python3 .github/scripts/social_previews.py
+      - name: Commit only WEBU social metadata and preview assets
+        run: |
+          set -euo pipefail
+          git add -- ':(glob)blog-*.html' ':(glob)journal-20*.html' index.html index-en.html assets/journal/social-preview/
+          git diff --cached --stat
+          if ! git diff --cached --quiet; then
+            git config user.name "WEBU Social Preview Maintenance"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Repair existing WEBU social preview metadata only"
+            git push origin HEAD:main
+          fi
+      - name: Request Pages rebuild (no article publishing)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl --fail-with-body --silent --show-error --request POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/pages/builds"
+      - name: Verify actual public HTML and JPEG responses
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            if python3 .github/scripts/social_previews.py --live | tee /tmp/webu-social-live.txt; then exit 0; fi
+            sleep 25
+          done
+          exit 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: webu-social-preview-audit
+          path: /tmp/webu-social-*.txt
+          if-no-files-found: warn
+          retention-days: 7
