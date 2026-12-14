@@ -29,6 +29,7 @@ def seo_title(title, limit=60):
     # Human-edited search snippets for headlines that cannot be shortened cleanly
     # at a phrase boundary. Keep the visible H1 and article body unchanged.
     curated = {
+        "Koľko stojí tvorba webstránky? Cena firemného webu": "Koľko stojí webstránka? Rozsah a ceny od 299 €",
         "How Small Businesses Can Adopt Generative AI Without Chaos": "Small Business Generative AI Without Chaos",
         "Trust in Online Reviews: Why Five Stars Are Not Enough": "Online Reviews: Why Five Stars Are Not Enough",
         "Digital Colposcopy, Telemedicine, and Artificial Intelligence in Modern Cervical Screening": "Digital Colposcopy, Telemedicine and AI",
