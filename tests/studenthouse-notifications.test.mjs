@@ -9,11 +9,14 @@ const passwordSql=readFileSync('student-house-portal/supabase/migrations/2026111
 for (const [,script] of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)){
  if(script.trim())assert.doesNotThrow(()=>new vm.Script(script));
 }
-for(const mode of ['student','questionnaire','admin']){
+for(const mode of ['student','questionnaire']){
  const derived=readFileSync('student-house-portal/'+mode+'/index.html','utf8');
  assert.match(derived,/studentNoticeBell/);
- assert.match(derived,/Created by <a href=/);
+ assert.match(derived,/(?:Created|Designed) by <a href="https:\/\/www\.webu\.sk\/"/);
 }
+const admin=readFileSync('student-house-portal/admin/index.html','utf8');
+assert.match(admin,/name="robots" content="noindex,nofollow"/);
+assert.doesNotMatch(admin,/studentNoticeBell/);
 assert.match(html,/id="studentNoticeBell"/);
 assert.match(html,/renderStudentNotifications\(tenant,generation\)/);
 assert.match(html,/db\.from\('notifications'\)\.select\('id,title,body,created_at,read_at'\)/);

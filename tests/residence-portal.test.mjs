@@ -4,22 +4,26 @@ import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {dirname,resolve} from 'node:path';
 import {Script} from 'node:vm';
+import {fieldsForDocument, documentFields} from '../student-house-portal/residence-document.js';
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const portal=readFileSync(resolve(root,'student-house-portal/index.html'),'utf8');
 const backend=readFileSync(resolve(root,'supabase/functions/register-student/index.ts'),'utf8');
 
-test('login offers student, registration and reception destinations',()=>{
-  for(const id of ['entryChooser','chooseStudent','chooseStaff','chooseRegistration']){
+test('public login offers student and registration destinations only',()=>{
+  for(const id of ['entryChooser','chooseStudent','chooseRegistration']){
     assert.match(portal,new RegExp('id="'+id+'"'));
   }
+  assert.doesNotMatch(portal,/id="chooseStaff"/);
 });
 
 test('students cannot choose room number before reception assigns it',()=>{
   assert.doesNotMatch(portal,/id="regRoom"/);
   assert.doesNotMatch(portal,/\$\(['"]regRoom['"]\)/);
   assert.match(portal,/room_number:''/);
-  assert.match(backend,/const room_number=asText\(body\.room_number,30\)/);
+  const submitted=backend.match(/rpc\('residence_submit_registration',\{p_tenant:tenantId,p_data:\{([^\n]+)/)?.[1];
+  assert.ok(submitted,'Registration RPC payload is present');
+  assert.doesNotMatch(submitted,/\b(?:room_number|room_code|contract_number)\b/);
   assert.doesNotMatch(backend,/room_number\.length\s*<\s*1/);
 });
 
@@ -42,8 +46,8 @@ test('every statically referenced DOM ID exists',()=>{
   assert.deepEqual(missing,[]);
 });
 
-test('generated staff and student entry pages match registration security',()=>{
-  for(const entry of ['student','admin']){
+test('student entry retains the staff-only assignment safeguards',()=>{
+  for(const entry of ['student']){
     const page=readFileSync(resolve(root,'student-house-portal',entry,'index.html'),'utf8');
     assert.doesNotMatch(page,/id="regRoom"/);
     assert.doesNotMatch(page,/\$\(['"]regRoom['"]\)/);
@@ -54,15 +58,13 @@ test('generated staff and student entry pages match registration security',()=>{
   }
 });
 
-test('documents map questionnaire passport number and refund IBAN without inventing values',async()=>{
-  const code=readFileSync(resolve(root,'student-house-portal/residence-document.js'),'utf8');
-  const mod=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
-  const contract=mod.fieldsForDocument('contract_draft',{}, {identity_document_number:'TEST-PASSPORT'});
+test('documents map questionnaire passport number and refund IBAN without inventing values',()=>{
+  const contract=fieldsForDocument('contract_draft',{}, {identity_document_number:'TEST-PASSPORT'});
   assert.equal(contract.passport_number,'TEST-PASSPORT');
-  assert.ok(mod.documentFields.contract_draft.includes('passport_number'));
-  const refund=mod.fieldsForDocument('deposit_template',{}, {iban:'TEST-IBAN'});
+  assert.ok(documentFields.contract_draft.includes('passport_number'));
+  const refund=fieldsForDocument('deposit_template',{}, {iban:'TEST-IBAN'});
   assert.equal(refund.refund_iban,'TEST-IBAN');
-  assert.equal(mod.fieldsForDocument('deposit_template',{},{}).refund_iban,undefined);
+  assert.equal(fieldsForDocument('deposit_template',{},{}).refund_iban,undefined);
 });
 
 test('reception register loads registration data and never treats planned arrival as confirmed',()=>{
@@ -77,7 +79,7 @@ test('reception register loads registration data and never treats planned arriva
 test('reception registration approval records private room code, deposit and administrative fee',()=>{
  const staff=readFileSync(resolve(root,'student-house-portal/staff.js'),'utf8');
  const backend=readFileSync(resolve(root,'supabase/functions/manage/index.ts'),'utf8');
- assert.match(staff,/room_code:roomCode\.value\.trim\(\)/);
+ assert.match(staff,/room_code:contract\.value\.trim\(\)/);
  assert.match(staff,/deposit_eur:Number\(deposit\.value\)\.toFixed\(2\)/);
  assert.match(staff,/administration_fee_eur:Number\(adminFee\.value\)\.toFixed\(2\)/);
  assert.match(backend,/room_code,deposit_eur,administration_fee_eur/);
@@ -89,7 +91,7 @@ test('resident questionnaire displays reception amounts read-only and never save
  const code=readFileSync(resolve(root,'student-house-portal/enquiry.js'),'utf8');
  const inputBlock=code.slice(code.indexOf('const receptionCard='),code.indexOf("const grid=n('div','enquiry-grid')"));
  assert.match(inputBlock,/resident_staff_details/);
- assert.match(inputBlock,/codeValue\.readOnly=true/);
+ assert.match(inputBlock,/verifiedGrid\.append\(n\('dt','',label\),n\('dd','readonly-value',value\)\)/);
  assert.match(inputBlock,/deposit_eur/);
  assert.match(inputBlock,/administration_fee_eur/);
  const saves=code.slice(code.indexOf("draft.addEventListener('click'"),code.indexOf("form.addEventListener('submit'"));
@@ -98,7 +100,7 @@ test('resident questionnaire displays reception amounts read-only and never save
 
 test('contract and full-stay payment PDF are enabled only after reception approves questionnaire',()=>{
  const staff=readFileSync(resolve(root,'student-house-portal/staff.js'),'utf8');
- assert.match(staff,/if\(label===questionnaireApproved\)void prepareDocumentFlow\(\)/);
+ assert.match(staff,/if\(label===questionnaireApproved&&explanation!==RECEPTION_IMPORT\)void prepareDocumentFlow\(\)/);
  assert.match(staff,/missingDocumentFields\('contract_draft',data\)/);
  assert.match(staff,/uploadPrivateDocument\(person\.id,file,create,'contract_draft'\)/);
  assert.match(staff,/const periods=stayPeriods\(person\.accommodation_from,person\.accommodation_to\)/);
