@@ -1,0 +1,2 @@
+Student House Bratislava
+GitHub connector write test only. No application changes.
