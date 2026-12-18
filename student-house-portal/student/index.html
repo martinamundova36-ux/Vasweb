@@ -359,7 +359,12 @@ button.staff-archive-danger:hover{background:#831b24!important;color:#fff}
 <label for="regFrom" id="labFrom">Začiatok pobytu (od 1. dňa mesiaca)</label><select id="regFrom" required></select>
 <label for="regDuration" id="labDuration">Dĺžka pobytu</label><select id="regDuration" required><option value="">Vyber dĺžku pobytu</option><option value="5">5 mesiacov</option><option value="10">10 mesiacov</option><option value="12">12 mesiacov</option></select>
 <label for="regToDisplay" id="labTo">Ubytovanie do</label><input id="regTo" type="hidden"><input id="regToDisplay" type="text" readonly aria-describedby="regStayRule" placeholder="DD.MM.RRRR"><p id="regStayRule" class="mini-note" style="grid-column:1/-1">Prvý mesiac sa platí celý, aj pri príchode v priebehu mesiaca. Pri nástupe 1. februára je možný pobyt na 5 alebo 12 mesiacov, pri nástupe 1. septembra na 5, 10 alebo 12 mesiacov. Posledné dva dni mesiaca sú vyhradené na upratovanie.</p>
-<label for="regArrival" id="labArrival">Predpokladaný príchod</label><input id="regArrival" type="date" required disabled>
+<label for="regArrivalText" id="labArrival">Predpokladaný príchod</label><div style="display:grid;gap:8px;min-width:0">
+<input id="regArrivalText" type="text" inputmode="numeric" autocomplete="off" maxlength="14" placeholder="DD.MM.RRRR" aria-describedby="regArrivalHint" disabled>
+<label for="regArrival" id="labArrivalCalendar" style="margin:0">Alebo vyber z kalendára</label>
+<input id="regArrival" type="date" required aria-describedby="regArrivalHint" disabled>
+<p id="regArrivalHint" class="mini-note" style="margin:0">Najprv vyber mesiac nástupu.</p>
+</div>
 </div>
 <p id="regStaffOnly" class="mini-note">Číslo ubytovacej zmluvy, konečné pridelenie izby, depozit, poplatky a mesačný platobný kalendár doplní výhradne recepcia Student House Bratislava.</p>
 </fieldset>
@@ -618,6 +623,19 @@ function populateRegistrationMonths(){
  }
  el.value=previous;
 }
+const registrationArrivalCopy={
+ sk:['Alebo vyber z kalendára','Najprv vyber mesiac nástupu.','Zadaj dátum DD.MM.RRRR alebo vyber deň v kalendári.','Zadaj platný dátum v zvolenom mesiaci nástupu.','DD.MM.RRRR'],
+ en:['Or choose from the calendar','First choose the start month.','Enter a date as DD.MM.YYYY or choose a day on the calendar.','Enter a valid date in the selected start month.','DD.MM.YYYY'],
+ ru:['Или выберите дату в календаре','Сначала выберите месяц начала проживания.','Введите дату ДД.ММ.ГГГГ или выберите день в календаре.','Введите корректную дату в выбранном месяце.','ДД.ММ.ГГГГ'],
+ uk:['Або виберіть дату в календарі','Спочатку виберіть місяць початку проживання.','Введіть дату ДД.ММ.РРРР або виберіть день у календарі.','Введіть дійсну дату в обраному місяці.','ДД.ММ.РРРР']
+};
+function syncRegistrationArrivalText(){
+ const text=$('regArrivalText'),arrival=$('regArrival'),value=text.value.trim();
+ const match=value.match(/^(\d{1,2})\s*\.\s*(\d{1,2})\s*\.\s*(\d{4})$/)||value.match(/^(\d{2})(\d{2})(\d{4})$/);
+ const iso=match?match[3]+'-'+match[2].padStart(2,'0')+'-'+match[1].padStart(2,'0'):'';
+ arrival.value=!arrival.disabled&&iso&&iso>=arrival.min&&iso<=arrival.max?iso:'';
+ text.setCustomValidity(value&&!arrival.value?(registrationArrivalCopy[lang]||registrationArrivalCopy.sk)[3]:'');
+}
 function updateRegistrationStay(){
  const month=$('regFrom').value,from=/^\d{4}-(02|09)$/.test(month)?month+'-01':'',duration=$('regDuration'),previousDuration=duration.value,arrival=$('regArrival'),previousArrival=arrival.value,words=stayRuleCopy[lang]||stayRuleCopy.sk;
  const allowed=month.endsWith('-02')?[5,12]:[5,10,12];
@@ -630,8 +648,22 @@ function updateRegistrationStay(){
  arrival.min=from;
  if(from){const [y,m]=month.split('-').map(Number);arrival.max=month+'-'+String(new Date(Date.UTC(y,m,0)).getUTCDate()).padStart(2,'0');}else{arrival.removeAttribute('max');}
  arrival.value=from&&previousArrival>=from&&previousArrival<=arrival.max?previousArrival:'';
- arrival.setAttribute('aria-label',registrationDatePrompts()[1]);
+ const manual=$('regArrivalText'),copy=registrationArrivalCopy[lang]||registrationArrivalCopy.sk;
+ manual.disabled=arrival.disabled;
+ manual.value=registrationDateDisplay(arrival.value);
+ manual.placeholder=copy[4];manual.setCustomValidity('');
+ $('labArrivalCalendar').textContent=copy[0];
+ $('regArrivalHint').textContent=copy[from?2:1];
 }
+$('regArrivalText').addEventListener('input',syncRegistrationArrivalText);
+$('regArrivalText').addEventListener('blur',()=>{
+ if($('regArrival').value)$('regArrivalText').value=registrationDateDisplay($('regArrival').value);
+});
+$('regArrival').addEventListener('change',()=>{
+ $('regArrivalText').value=registrationDateDisplay($('regArrival').value);
+ $('regArrivalText').setCustomValidity('');
+});
+$('regForm').addEventListener('reset',()=>queueMicrotask(updateRegistrationStay));
 $('regFrom').addEventListener('change',updateRegistrationStay);
 $('regDuration').addEventListener('change',updateRegistrationStay);
 function translateRegister(){
