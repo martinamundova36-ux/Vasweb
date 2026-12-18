@@ -23,7 +23,9 @@ for(const slug of ['zmluva','gdpr','ziadost-o-vratenie-depozitu','potvrdenie-o-u
  assert.equal(target.querySelectorAll('select').length,1,'Only language, no student selector');
 }
 await render({tenant,files:[],target,fixedPerson:person,selectedSlug:'ubytovaci-poriadok'});
-assert.equal([...target.querySelectorAll('button')].find(b=>b.textContent==='Vygenerovať').disabled,false,'Rules render from original source without any PDF template');
+const generateRules=[...target.querySelectorAll('button')].find(b=>b.textContent==='Vygenerovať nové PDF');
+assert.ok(generateRules,'New PDF action exists in the rules profile');
+assert.equal(generateRules.disabled,false,'Rules render from original source without any PDF template');
 assert.equal(target.querySelector('select').value,'sk');
 assert.deepEqual([...target.querySelector('select').options].map(o=>o.value),['sk','en']);
 assert.equal(target.querySelector('input[type=date]').value.length,10);
