@@ -51,15 +51,17 @@ textarea{width:100%;min-height:110px;border:1px solid #b9cadd;border-radius:10px
 <div><label for="nationality" id="nationalityLabel">Štátna príslušnosť *</label><select id="nationality" required></select></div>
 <div><label for="birth" id="birthLabel">Dátum narodenia *</label><input id="birth" name="bday" type="text" inputmode="numeric" maxlength="10" placeholder="DD.MM.YYYY" autocomplete="bday" required></div>
 <div><label for="gender" id="genderLabel">Pohlavie *</label><select id="gender" required><option value="">Vyber</option><option value="female">Žena</option><option value="male">Muž</option><option value="other">Iné</option></select></div>
-<div><label for="room" id="roomLabel">Typ izby *</label><select id="room" required><option value="">Vyber typ izby</option><option>Mansard 2</option><option>Standard 1+1</option><option>Suite 2</option><option>De Luxe 2</option><option>Standard 2</option><option>De Luxe 2V</option></select></div>
+<div><label for="room" id="roomLabel">Typ izby *</label><select id="room" required><option value="">Vyber typ izby</option><option>Mansard 2</option><option value="Manzarda 1">Manzarda 1</option><option>Standard 1+1</option><option>Suite 2</option><option>De Luxe 2</option><option>Standard 2</option><option>Standard 2+1</option><option>De Luxe 2V</option></select></div>
 <div><label for="roomUsage" id="roomUsageLabel">Ubytovanie *</label><select id="roomUsage" required><option value="">Vyber možnosť</option><option value="shared">Zdieľaná izba</option><option value="private">Celá izba pre mňa</option><option value="standard11">Samostatná izba Standard 1+1</option></select></div>
 </div></fieldset>
 <fieldset><legend id="stayLegend">Termín pobytu</legend>
+<label class="check"><input id="stayException" type="checkbox"><span id="stayExceptionLabel">Individuálny termín pobytu – podlieha schváleniu manažéra</span></label>
+<div id="stayExceptionWrap" hidden style="margin-bottom:16px"><label for="stayExceptionReason" id="stayExceptionReasonLabel">Dôvod individuálneho termínu *</label><textarea id="stayExceptionReason" maxlength="1000" rows="3" disabled></textarea></div>
 <div class="grid">
 <div><label for="month" id="monthLabel">Začiatok pobytu (od 1. dňa mesiaca) *</label><select id="month" required></select></div>
 <div><label for="months" id="monthsLabel">Dĺžka pobytu *</label><select id="months" required><option value="">Vyber dĺžku</option><option value="5">5 mesiacov</option><option value="10">10 mesiacov</option><option value="12">12 mesiacov</option></select></div>
 <div><label for="to" id="toLabel">Automatický dátum odchodu</label><input id="to" class="readonly" type="text" readonly aria-readonly="true" required></div>
-<div><label for="arrival" id="arrivalLabel">Očakávaný dátum príchodu *</label><select id="arrival" required aria-describedby="arrivalHelp"><option value="">Najprv vyber začiatok pobytu</option></select><p id="arrivalHelp" class="note" style="margin:6px 0 0" aria-live="polite"></p></div>
+<div><label for="arrival" id="arrivalLabel">Očakávaný dátum príchodu *</label><input id="arrival" type="date" required disabled aria-describedby="arrivalHelp"><p id="arrivalHelp" class="note" style="margin:6px 0 0" aria-live="polite"></p></div>
 </div>
 <div class="notice" id="stayNote">Ubytovanie sa počíta od prvého dňa zvoleného mesiaca. Aj pri neskoršom príchode sa platí celý mesiac. Pri nástupe 1. februára je možný pobyt na 5 alebo 12 mesiacov; pri nástupe 1. septembra na 5, 10 alebo 12 mesiacov. Odchod je dva dni pred koncom posledného plateného mesiaca; posledné dva dni sú vyhradené na upratovanie.</div>
 <div class="note" id="example">Príklad: 01.09.2027 + 5 mesiacov = odchod 29.01.2028.</div>
@@ -85,10 +87,10 @@ const requestedLanguage=query.get('lang');
 let lang=requestedLanguage==='ua'?'uk':['sk','en','ru','uk'].includes(requestedLanguage)?requestedLanguage:'sk';
 const reservationFees={"sk":"Izba je záväzne rezervovaná až po úhrade administratívneho poplatku vo výške 100 €, depozitu vo výške dvoch mesačných nájmov a jedného mesačného nájmu.","en":"Your room is confirmed once you pay the €100 administration fee, a deposit equal to two months’ rent and one month’s rent.","ru":"Бронирование комнаты подтверждается после оплаты административного сбора в размере 100 €, депозита в размере двух месячных арендных плат и арендной платы за один месяц.","uk":"Бронювання кімнати підтверджується після сплати адміністративного збору в розмірі 100 €, депозиту в розмірі двох місячних орендних плат та орендної плати за один місяць."};
 const home={sk:'https://studenthousebratislavanew.wordpress.com/',en:'https://studenthousebratislavanew.wordpress.com/en/',ru:'https://studenthousebratislavanew.wordpress.com/ru/',uk:'https://studenthousebratislavanew.wordpress.com/ua/'};
-function calculateDeparture(month,months){
- if(!/^\d{4}-(02|09)$/.test(month)||![5,10,12].includes(months))return '';
+function calculateDeparture(month,months,exception=false){
+ if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||![5,10,12].includes(months))return '';
  const [y,m]=month.split('-').map(Number);
- if(y<2000||y>2099||(m===2&&months===10))return '';
+ if(y<2000||y>2099||(!exception&&(![2,9].includes(m)||(m===2&&months===10))))return '';
  return new Date(Date.UTC(y,m-1+months,-2)).toISOString().slice(0,10);
 }
 const arrivalCopy={
@@ -111,37 +113,39 @@ function validateArrival(){
  const el=get('arrival'),month=get('month').value,words=arrivalCopy[lang];
  const mismatch=!!el.value&&el.value.slice(0,7)!==month;
  el.setCustomValidity(mismatch?words.invalid:'');
- get('arrivalHelp').textContent=mismatch?words.invalid:words.help;
+ get('arrivalHelp').textContent=!month?words.first:mismatch?words.invalid:words.help;
  get('arrivalHelp').style.color=mismatch?'#a52134':'';
 }
 function updateDurationOptions(){
  const el=get('months'),previous=el.value,month=get('month').value,t=labels[lang];
- const allowed=month.endsWith('-02')?[5,12]:[5,10,12];
+ const allowed=!get('stayException').checked&&month.endsWith('-02')?[5,12]:[5,10,12];
  el.replaceChildren(new Option(t.chooseDuration,''));
  for(const n of allowed)el.add(new Option(n+' '+t.monthWords,String(n)));
  el.value=allowed.includes(Number(previous))?previous:'';
 }
+const exceptionCopy={
+ sk:['Individuálny termín pobytu – podlieha schváleniu manažéra','Dôvod individuálneho termínu *','Manzarda 1'],
+ en:['Individual stay dates – subject to manager approval','Reason for requesting individual dates *','Mansard 1'],
+ ru:['Индивидуальный срок проживания – требуется одобрение менеджера','Причина запроса индивидуального срока *','Мансарда 1'],
+ uk:['Індивідуальний термін проживання – потребує схвалення менеджера','Причина запиту індивідуального терміну *','Мансарда 1']
+};
+function updateException(){
+ const enabled=get('stayException').checked,reason=get('stayExceptionReason');
+ get('stayExceptionWrap').hidden=!enabled;reason.disabled=!enabled;reason.required=enabled;
+ reason.setCustomValidity(enabled&&!reason.value.trim()?exceptionCopy[lang][1]:'');
+}
 function updateStay(){
- const month=get('month').value;
- updateDurationOptions();
+ const month=get('month').value,exception=get('stayException').checked;
+ updateException();updateDurationOptions();
  const months=Number(get('months').value);
- const first=/^\d{4}-(02|09)$/.test(month)?month+'-01':'';
- const arrival=get('arrival'),out=get('to'),previous=arrival.value,words=arrivalCopy[lang];
- out.value=displayDate(calculateDeparture(month,months));
- arrival.replaceChildren(new Option(first?words.choose:words.first,''));
+ const first=/^\d{4}-(0[1-9]|1[0-2])$/.test(month)?month+'-01':'';
+ const arrival=get('arrival'),out=get('to');
+ out.value=displayDate(calculateDeparture(month,months,exception));
+ arrival.disabled=!first;
  if(first){
   const [year,m]=month.split('-').map(Number);
-  const last=new Date(Date.UTC(year,m,0)).getUTCDate();
-  for(let day=1;day<=last;day++){
-   const value=month+'-'+String(day).padStart(2,'0');
-   arrival.add(new Option(displayDate(value),value));
-  }
- }
- // Keep a previously entered date visible, even when the start month changes.
- if(previous&&!Array.from(arrival.options).some(o=>o.value===previous)){
-  arrival.add(new Option(words.old+': '+displayDate(previous),previous));
- }
- arrival.value=previous;
+  arrival.min=first;arrival.max=new Date(Date.UTC(year,m,0)).toISOString().slice(0,10);
+ }else{arrival.removeAttribute('min');arrival.removeAttribute('max');arrival.value='';}
  validateArrival();
 }
 const dialing=Object.fromEntries("AF:93 AL:355 DZ:213 AS:1 AD:376 AO:244 AI:1 AG:1 AR:54 AM:374 AW:297 AU:61 AT:43 AZ:994 BS:1 BH:973 BD:880 BB:1 BY:375 BE:32 BZ:501 BJ:229 BM:1 BT:975 BO:591 BA:387 BW:267 BR:55 BN:673 BG:359 BF:226 BI:257 KH:855 CM:237 CA:1 CV:238 KY:1 CF:236 TD:235 CL:56 CN:86 CO:57 KM:269 CG:242 CD:243 CR:506 CI:225 HR:385 CU:53 CY:357 CZ:420 DK:45 DJ:253 DM:1 DO:1 EC:593 EG:20 SV:503 GQ:240 ER:291 EE:372 SZ:268 ET:251 FJ:679 FI:358 FR:33 GA:241 GM:220 GE:995 DE:49 GH:233 GI:350 GR:30 GL:299 GD:1 GT:502 GN:224 GW:245 GY:592 HT:509 HN:504 HK:852 HU:36 IS:354 IN:91 ID:62 IR:98 IQ:964 IE:353 IL:972 IT:39 JM:1 JP:81 JO:962 KZ:7 KE:254 KI:686 XK:383 KW:965 KG:996 LA:856 LV:371 LB:961 LS:266 LR:231 LY:218 LI:423 LT:370 LU:352 MO:853 MG:261 MW:265 MY:60 MV:960 ML:223 MT:356 MH:692 MR:222 MU:230 MX:52 FM:691 MD:373 MC:377 MN:976 ME:382 MA:212 MZ:258 MM:95 NA:264 NR:674 NP:977 NL:31 NZ:64 NI:505 NE:227 NG:234 KP:850 MK:389 NO:47 OM:968 PK:92 PW:680 PS:970 PA:507 PG:675 PY:595 PE:51 PH:63 PL:48 PT:351 PR:1 QA:974 RO:40 RU:7 RW:250 KN:1 LC:1 VC:1 WS:685 SM:378 ST:239 SA:966 SN:221 RS:381 SC:248 SL:232 SG:65 SK:421 SI:386 SB:677 SO:252 ZA:27 KR:82 SS:211 ES:34 LK:94 SD:249 SR:597 SE:46 CH:41 SY:963 TW:886 TJ:992 TZ:255 TH:66 TL:670 TG:228 TO:676 TT:1 TN:216 TR:90 TM:993 TV:688 UG:256 UA:380 AE:971 GB:44 US:1 UY:598 UZ:998 VU:678 VA:39 VE:58 VN:84 YE:967 ZM:260 ZW:263 AQ:672 AX:358 BL:590 BQ:599 CC:61 CK:682 CW:599 CX:61 EH:212 FK:500 FO:298 GF:594 GG:44 GP:590 GU:1 IM:44 IO:246 JE:44 MF:590 MP:1 MQ:596 MS:1 NC:687 NF:672 NU:683 PF:689 PM:508 PN:64 RE:262 SH:290 SJ:47 SX:1 TC:1 TK:690 VG:1 VI:1 WF:681 YT:262".split(' ').map(x=>x.split(':')));
@@ -155,8 +159,13 @@ function populateChoices(){
   for(const x of countries)el.add(new Option(x.name+(id==='dial'?' (+'+dialing[x.code]+')':''),x.code));
   el.value=previous;
  }
- const el=get('month'),previous=el.value,now=new Date();el.replaceChildren(new Option(prompts[1],''));
- for(let y=now.getFullYear();y<=now.getFullYear()+4;y++)for(const m of [2,9]){
+ populateMonths();
+}
+function populateMonths(){
+ const prompts={sk:'Vyber termín',en:'Select start date',ru:'Выберите дату',uk:'Оберіть дату'};
+ const el=get('month'),previous=el.value,now=new Date();el.replaceChildren(new Option(prompts[lang],''));
+ const months=get('stayException').checked?[1,2,3,4,5,6,7,8,9,10,11,12]:[2,9];
+ for(let y=now.getFullYear();y<=now.getFullYear()+4;y++)for(const m of months){
   if(y*12+m<now.getFullYear()*12+now.getMonth()+1)continue;
   const month=y+'-'+String(m).padStart(2,'0');
   el.add(new Option(displayDate(month+'-01'),month));
@@ -181,6 +190,8 @@ function translate(){get('birth').placeholder=lang==='sk'?'DD.MM.RRRR':'DD.MM.YY
  for(const id of ['heading','intro','langLabel','personalLegend','firstLabel','lastLabel','emailLabel','phoneLabel','schoolLabel','nationalityLabel','roomLabel','roomUsageLabel','stayLegend','monthLabel','monthsLabel','toLabel','arrivalLabel','stayNote','example','approvalNote'])get(id).textContent=t[id];
  get('submit').textContent=t.submit;
  get('room').options[0].textContent=t.chooseRoom;get('roomUsage').options[0].textContent=t.chooseUsage;
+ get('stayExceptionLabel').textContent=exceptionCopy[lang][0];get('stayExceptionReasonLabel').textContent=exceptionCopy[lang][1];
+ get('room').querySelector('option[value="Manzarda 1"]').textContent=exceptionCopy[lang][2];
  ['shared','private','standard11'].forEach((x,i)=>get('roomUsage').options[i+1].textContent=t[x]);
  updateDurationOptions();
  const span=get('gdprText');span.replaceChildren(D.createTextNode(t.gdpr.split(t.privacy)[0]),get('privacy'),D.createTextNode(t.gdpr.split(t.privacy)[1]||''));
@@ -191,6 +202,8 @@ function translate(){get('birth').placeholder=lang==='sk'?'DD.MM.RRRR':'DD.MM.YY
 get('month').addEventListener('change',updateStay);
 get('months').addEventListener('change',updateStay);
 get('arrival').addEventListener('change',validateArrival);
+get('stayException').addEventListener('change',()=>{populateMonths();updateStay();});
+get('stayExceptionReason').addEventListener('input',updateException);
 get('lang').addEventListener('change',e=>{
  lang=e.target.value;
  const u=new URL(location.href);u.searchParams.set('lang',lang==='uk'?'ua':lang);history.replaceState(null,'',u);
@@ -213,7 +226,7 @@ bookingForm.addEventListener('submit',async e=>{
  const form=e.currentTarget,btn=get('submit'),status=get('status'),t=labels[lang];
  status.textContent='';status.className='';
  form.querySelectorAll('[aria-invalid=true]').forEach(el=>el.removeAttribute('aria-invalid'));
- validateArrival();
+ updateException();validateArrival();
  const from=get('month').value+'-01',to=parseDate(get('to').value),arrival=get('arrival').value,months=Number(get('months').value);
  const birth=parseDate(get("birth").value);
  const validationCopy={
@@ -238,7 +251,7 @@ bookingForm.addEventListener('submit',async e=>{
  if(!dialing[get('dial').value]){rejectField(get('dial'),validationCopy.required+get('phoneLabel').textContent);return;}
  if(!/^\d{4,14}$/.test(get('phone').value.replace(/[^0-9]/g,''))){rejectField(get('phone'),validationCopy.phone);return;}
  if(!get('nonbinding').checked){rejectField(get('nonbinding'),validationCopy.required+get('approvalNote').textContent);return;}
- if(!to||to!==calculateDeparture(get('month').value,months)){rejectField(get('months'),validationCopy.term);return;}
+ if(!to||to!==calculateDeparture(get('month').value,months,get('stayException').checked)){rejectField(get('months'),validationCopy.term);return;}
  if(!arrival||arrival.slice(0,7)!==get('month').value){rejectField(get('arrival'),validationCopy.arrival);return;}
  const payload={
   first_name:get('first').value.trim(),last_name:get('last').value.trim(),email:get('email').value.trim(),
@@ -246,6 +259,7 @@ bookingForm.addEventListener('submit',async e=>{
   date_of_birth:birth,gender:get('gender').value,
   preferred_room_type:(get('room').value+' / '+({shared:'Zdieľaná izba',private:'Celá izba',standard11:'Samostatná izba Standard 1+1'})[get('roomUsage').value]).slice(0,120),
   expected_arrival:arrival,accommodation_from:from,accommodation_to:to,preferred_duration_months:months,
+  ...(get('stayException').checked?{stay_exception_requested:true,stay_exception_reason:get('stayExceptionReason').value.trim()}:{}),
   applicant_note:get('applicantNote').value.trim(),privacy_acknowledged:get('gdpr').checked,website:get('website').value
  };
  bookingSubmitting=true;btn.disabled=true;btn.textContent=t.loading;
@@ -256,7 +270,7 @@ bookingForm.addEventListener('submit',async e=>{
   if(response.ok&&result?.ok&&response.status===201){
    status.className='success';status.textContent=t.success;
    bookingDirty=false;
-   form.reset();updateSchool();updateStay();
+   form.reset();updateSchool();populateMonths();updateStay();
   }else if(response.ok&&result?.already_registered){
    status.className='error';status.textContent=t.duplicate;
   }else{status.className='error';status.textContent=t.fail;}
