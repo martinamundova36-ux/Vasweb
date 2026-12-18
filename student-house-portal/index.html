@@ -358,7 +358,7 @@ button.staff-archive-danger:hover{background:#831b24!important;color:#fff}
 <label for="regFrom" id="labFrom">Začiatok pobytu (od 1. dňa mesiaca)</label><select id="regFrom" required></select>
 <label for="regDuration" id="labDuration">Dĺžka pobytu</label><select id="regDuration" required><option value="">Vyber dĺžku pobytu</option><option value="5">5 mesiacov</option><option value="10">10 mesiacov</option><option value="12">12 mesiacov</option></select>
 <label for="regToDisplay" id="labTo">Ubytovanie do</label><input id="regTo" type="hidden"><input id="regToDisplay" type="text" readonly aria-describedby="regStayRule" placeholder="DD.MM.RRRR"><p id="regStayRule" class="mini-note" style="grid-column:1/-1">Prvý mesiac sa platí celý, aj pri príchode v priebehu mesiaca. Pri nástupe 1. februára je možný pobyt na 5 alebo 12 mesiacov, pri nástupe 1. septembra na 5, 10 alebo 12 mesiacov. Posledné dva dni mesiaca sú vyhradené na upratovanie.</p>
-<label for="regArrival" id="labArrival">Predpokladaný príchod</label><select id="regArrival" required></select>
+<label for="regArrival" id="labArrival">Predpokladaný príchod</label><input id="regArrival" type="date" required disabled>
 </div>
 <p id="regStaffOnly" class="mini-note">Číslo ubytovacej zmluvy, konečné pridelenie izby, depozit, poplatky a mesačný platobný kalendár doplní výhradne recepcia Student House Bratislava.</p>
 </fieldset>
@@ -625,9 +625,11 @@ function updateRegistrationStay(){
  duration.value=allowed.includes(Number(previousDuration))?previousDuration:'';
  $('regTo').value=registrationEnd(from,Number(duration.value));
  $('regToDisplay').value=registrationDateDisplay($('regTo').value);
- arrival.replaceChildren(new Option(registrationDatePrompts()[1],''));
- if(from){const [y,m]=month.split('-').map(Number);const last=new Date(Date.UTC(y,m,0)).getUTCDate();for(let d=1;d<=last;d++){const v=month+'-'+String(d).padStart(2,'0');arrival.add(new Option(registrationDateDisplay(v),v));}}
- arrival.value=previousArrival.startsWith(month+'-')?previousArrival:'';
+ arrival.disabled=!from;
+ arrival.min=from;
+ if(from){const [y,m]=month.split('-').map(Number);arrival.max=month+'-'+String(new Date(Date.UTC(y,m,0)).getUTCDate()).padStart(2,'0');}else{arrival.removeAttribute('max');}
+ arrival.value=from&&previousArrival>=from&&previousArrival<=arrival.max?previousArrival:'';
+ arrival.setAttribute('aria-label',registrationDatePrompts()[1]);
 }
 $('regFrom').addEventListener('change',updateRegistrationStay);
 $('regDuration').addEventListener('change',updateRegistrationStay);
